@@ -4,6 +4,7 @@ import astropy.units as u
 import matplotlib.pyplot as plt
 import numba as nb
 import numpy as np
+import scipy.optimize
 
 try:
     plt.rcParams["image.origin"] = "lower"
@@ -50,8 +51,8 @@ class SuperKN(Chip):
 
     def __init__(
         self,
-        φ: np.ndarray[u.Quantity],
-        σ: np.ndarray[u.Quantity],
+        φ: u.Quantity,
+        σ: u.Quantity,
         λ0: u.Quantity,
         output_order: np.ndarray[int] = None,
         input_attenuation: np.ndarray[float] = None,
@@ -222,10 +223,13 @@ class SuperKN(Chip):
         self._output_order = output_order
 
     def rebind_outputs(self, λ):
-        """Correct output ordering of the SuperKN object.
+        """Find how the outputs are wired and restore their design order.
 
-        Successively obstruct two inputs and add a π/4 phase over one of the two
-        remaining inputs to determine output pairing and ordering.
+        Each output is characterised by its intensities for a set of probe inputs: every pair of inputs lit
+        together, in phase and in quadrature. The same probes are sent through the ideal design (no error, set
+        points at zero, design order). Each output is matched to the design output with the closest signature
+        (assignment by the Hungarian algorithm), which gives the wiring; ``output_order`` is then set so that the
+        outputs come back in the design order: bright, then the three pairs of conjugate darks.
 
         Args:
             λ (u.Quantity): Observation wavelength.
@@ -233,39 +237,14 @@ class SuperKN(Chip):
         Returns:
             None: Updates ``self.output_order`` in place.
         """
-        ψ = np.zeros(4, dtype=complex)
-        ψ[0] = ψ[3] = (1 + 0j) * np.sqrt(1 / 2)
-        d = self.get_output_fields(ψ=ψ, λ=λ)[1:]
-        k1 = np.argsort((d * np.conj(d)).real)[:2]
-        ψ = np.zeros(4, dtype=complex)
-        ψ[0] = ψ[2] = (1 + 0j) * np.sqrt(1 / 2)
-        d = self.get_output_fields(ψ=ψ, λ=λ)[1:]
-        k2 = np.argsort((d * np.conj(d)).real)[:2]
-        ψ = np.zeros(4, dtype=complex)
-        ψ[0] = ψ[1] = (1 + 0j) * np.sqrt(1 / 2)
-        d = self.get_output_fields(ψ=ψ, λ=λ)[1:]
-        k3 = np.argsort((d * np.conj(d)).real)[:2]
-        ψ = np.zeros(4, dtype=complex)
-        ψ[0] = ψ[1] = (1 + 0j) * np.sqrt(1 / 2)
-        ψ[1] *= np.exp(-1j * np.pi / 2)
-        d = self.get_output_fields(ψ=ψ, λ=λ)[1:]
-        dk1 = d[k1]
-        diff = np.abs(dk1[0] - dk1[1])
-        if diff < 0:
-            k1 = np.flip(k1)
-        dk2 = d[k2]
-        diff = np.abs(dk2[0] - dk2[1])
-        if diff < 0:
-            k2 = np.flip(k2)
-        ψ = np.zeros(4, dtype=complex)
-        ψ[0] = ψ[1] = (1 + 0j) * np.sqrt(1 / 2)
-        ψ[2] *= np.exp(-1j * np.pi / 2)
-        d = self.get_output_fields(ψ=ψ, λ=λ)[1:]
-        dk3 = d[k3]
-        diff = np.abs(dk3[0] - dk3[1])
-        if diff < 0:
-            k3 = np.flip(k3)
-        self.output_order = np.concatenate([[0], k1 + 1, k2 + 1, k3 + 1])
+        design = SuperKN(φ=np.zeros(14) * u.nm, σ=np.zeros(14) * u.nm, λ0=self.λ0)
+        measured = _probe_signatures(self, λ)
+        expected = _probe_signatures(design, λ)
+        cost = np.linalg.norm(measured[:, None, :] - expected[None, :, :], axis=-1)
+        positions, design_outputs = scipy.optimize.linear_sum_assignment(cost)
+        order = np.empty(self.nb_raw_outputs, dtype=int)
+        order[design_outputs] = self.output_order[positions]
+        self.output_order = order
 
     # Input properties --------------------------------------------------------
 
@@ -633,7 +612,7 @@ def get_output_fields_jit(
     ψ1[3] = ψtmp2[1]
 
     # Second layer of perturbations & shifts
-    ψ1 = phase.shift_jit(ψ1, φ[4:8], λ)
+    ψ1 = phase.shift_jit(ψ1, Φ[4:8], λ)
 
     # Second layer of nullers
     ψtmp1 = N @ np.array([ψ1[0], ψ1[2]])
@@ -649,7 +628,7 @@ def get_output_fields_jit(
     ψ3 = ψ2[1:].repeat(2) / np.sqrt(2)
 
     # Final perturbations & shifts
-    ψ3 = phase.shift_jit(ψ3, φ[8:], λ)
+    ψ3 = phase.shift_jit(ψ3, Φ[8:], λ)
 
     # Final recombination
     ψtmp1 = R @ np.array([ψ3[0], ψ3[2]])
@@ -734,3 +713,16 @@ def expected_outputs_jit(ψ: np.ndarray[complex]) -> tuple[float, np.ndarray[flo
     kernels = np.array([darks[0] - darks[1], darks[2] - darks[3], darks[4] - darks[5]])
 
     return bright, darks, kernels
+
+
+def _probe_signatures(chip, λ: u.Quantity) -> np.ndarray:
+    """Intensities of each output (rows) for probe inputs (columns): every pair of inputs, in phase and in quadrature."""
+    probes = []
+    for i in range(4):
+        for j in range(i + 1, 4):
+            for relative_phase in (0, np.pi / 2):
+                ψ = np.zeros(4, dtype=complex)
+                ψ[i] = 1 / np.sqrt(2)
+                ψ[j] = np.exp(1j * relative_phase) / np.sqrt(2)
+                probes.append(np.abs(chip.get_output_fields(ψ=ψ, λ=λ)) ** 2)
+    return np.array(probes).T

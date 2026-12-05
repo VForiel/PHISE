@@ -39,6 +39,7 @@ from ..modules.transmission_map import (
 from ..modules.transmission_map import (
     plot_transmission_maps as _plot_transmission_maps,
 )
+from .camera import _pixel_fractions
 
 # Internal libs
 from .interferometer import Interferometer
@@ -342,7 +343,8 @@ class Context:
 
         where total_photon_flux = sum(pf) is the combined flux from all telescopes,
         and central_pixel_fraction is the integral of the 2D Gaussian spot over
-        the central pixel area, with ``sigma = camera.spot_size`` in pixel units.
+        the brightest pixel, with ``sigma = camera.spot_size`` in pixel units
+        (1 for a single photometric pixel).
 
         Args:
             target_adu_fraction (float): Target fraction of pixel full-well
@@ -379,12 +381,9 @@ class Context:
         # reach one output).
         total_photon_flux = float(np.sum(self._pf).to(1 / u.s).value)
 
-        # Fraction of the Gaussian spot falling into the central pixel.
-        # For a centered isotropic 2D Gaussian with standard deviation sigma,
-        # integrated over [-0.5, 0.5] x [-0.5, 0.5] pixel:
-        # f_c = erf(0.5 / (sqrt(2) * sigma))^2
-        sigma_px = float(self.camera.spot_size)
-        central_pixel_fraction = math.erf(0.5 / (math.sqrt(2.0) * sigma_px)) ** 2
+        # Fraction of the output falling on the brightest pixel: the central one for an odd grid, the whole
+        # output for a single photometric pixel (same pixel model as the camera).
+        central_pixel_fraction = float(np.max(_pixel_fractions(self.camera.resolution, self.camera.spot_size)))
 
         # Electron rate on central pixel = photons/s in central pixel × QE
         # [+ dark current].
@@ -401,7 +400,7 @@ class Context:
         exposure_seconds = float(target_electrons / electron_rate)
 
         # Warn if exposure approaches dark saturation threshold.
-        dark_sat_threshold = float(self.camera.fwc / self.camera.dc)
+        dark_sat_threshold = float(self.camera.fwc / self.camera.dc) if self.camera.dc > 0 else math.inf
         if exposure_seconds > dark_sat_threshold:
             import warnings
 
@@ -488,12 +487,11 @@ class Context:
 
     def plot_distributions(self, samples: int = 1000, ctx_h0=None) -> None:
 
-        assert ctx_h0.chip._raw_output_labels == self.chip._raw_output_labels, (
-            "ctx_h0 must have the same interferometer chip configuration as this context"
-        )
-        assert ctx_h0.chip._processed_output_labels == self.chip._processed_output_labels, (
-            "ctx_h0 must have the same interferometer chip configuration as this context"
-        )
+        if ctx_h0 is not None and (
+            ctx_h0.chip._raw_output_labels != self.chip._raw_output_labels
+            or ctx_h0.chip._processed_output_labels != self.chip._processed_output_labels
+        ):
+            raise ValueError("ctx_h0 must have the same chip configuration as this context")
 
         # Keeping only the mid observation
         ctx_h1 = copy(self)
@@ -587,8 +585,80 @@ class Context:
 
     # Observation -------------------------------------------------------------
 
+    def _draw_pistons(self, upstream_pistons: u.Quantity | None = None) -> np.ndarray:
+        """Piston of each telescope in nm: the given values, or a random draw of RMS ``Γ``."""
+        if upstream_pistons is not None:
+            return upstream_pistons.to(u.nm).value
+        return np.random.normal(0, self.Γ.to(u.nm).value, size=len(self.interferometer.telescopes))
+
+    def _output_rates(self, pistons: np.ndarray) -> np.ndarray:
+        """Noiseless photon rate of each chip output (photons/s) at the central wavelength.
+
+        The star and every companion are propagated separately through the chip; being mutually incoherent, their
+        output intensities add up.
+        """
+        λ = self.interferometer.λ
+        rates = np.zeros(self.interferometer.chip.nb_raw_outputs)
+        for ψ in self.get_input_fields():
+            ψ = phase.shift_jit(ψ, pistons, λ.to(u.nm).value)
+            rates += np.abs(self.interferometer.chip.get_output_fields(ψ=ψ, λ=λ)) ** 2
+        return rates
+
+    def _band_output_rates(self, pistons: np.ndarray, spectral_samples: int) -> np.ndarray:
+        """Noiseless photon rate of each output integrated over the band (photons/s).
+
+        The band is sampled at ``spectral_samples`` wavelengths. At each of them the photon rates of a 1 nm wide band
+        are computed; integrating these spectral densities over the band (trapezoidal rule, in nm) gives the photon
+        rates of the whole band. The pistons are the same at every wavelength (achromatic optical path).
+        """
+        λ_range = np.linspace(
+            self.interferometer.λ - self.interferometer.Δλ / 2,
+            self.interferometer.λ + self.interferometer.Δλ / 2,
+            spectral_samples,
+        )
+        densities = np.empty((spectral_samples, self.interferometer.chip.nb_raw_outputs))
+        for i, λ in enumerate(λ_range):
+            ctx_mono = copy(self)
+            ctx_mono.interferometer.λ = λ
+            ctx_mono.interferometer.Δλ = 1 * u.nm
+            ctx_mono._update_pf()
+            densities[i] = ctx_mono._output_rates(pistons)
+        return np.trapezoid(densities, λ_range.to(u.nm).value, axis=0)
+
+    def _detect(self, rates: np.ndarray, mode: str):
+        """Detect each output with the camera: one exposure per output (``rates`` in photons/s)."""
+        camera = self.interferometer.camera
+        # The camera only uses the total intensity of the field it receives.
+        fields = [np.array([np.sqrt(rate) + 0j]) for rate in rates]
+        if mode == "flux":
+            return np.array([camera.get_flux(field) for field in fields])
+        if mode not in ("image", "demo"):
+            raise ValueError(f"Unknown mode '{mode}'. Expected 'flux', 'image', or 'demo'.")
+        images = np.array([camera.get_image(field) for field in fields])
+        return images if mode == "image" else self._demo_figure(images)
+
+    def _demo_figure(self, images: np.ndarray):
+        """Figure with the detector image of each output."""
+        nb_outs = len(images)
+        labels = self.interferometer.chip._raw_output_labels
+        ncols = min(nb_outs, 5)
+        nrows = (nb_outs + ncols - 1) // ncols
+        fig, axs = plt.subplots(nrows, ncols, figsize=(4 * ncols, 4 * nrows))
+        axs = np.array(axs).reshape(-1)
+        for o in range(nb_outs):
+            im = axs[o].imshow(images[o], origin="lower", cmap="hot")
+            axs[o].set_title(labels[o] if o < len(labels) else f"Output {o}")
+            axs[o].axis("off")
+            fig.colorbar(im, ax=axs[o], fraction=0.046, pad=0.04)
+        for o in range(nb_outs, len(axs)):
+            axs[o].axis("off")
+        fig.tight_layout()
+        return fig
+
     def observe_monochromatic(self, upstream_pistons: u.Quantity = None, mode: str = "flux"):
-        """Observe the target with monochromatic approximation.
+        """Observe the target with the monochromatic approximation.
+
+        All the photons of the band are propagated at the central wavelength.
 
         Args:
             upstream_pistons (Optional[u.Quantity]): If provided, use this static
@@ -602,68 +672,17 @@ class Context:
             np.ndarray[float] | np.ndarray[int] | matplotlib.figure.Figure:
                 Depends on ``mode``.
         """
-
-        nb_outs = self.interferometer.chip.nb_raw_outputs
-        nb_objects = len(self.target.companions) + 1
-
-        # Get ideall input fields
-        ψi = self.get_input_fields()
-
-        # Get input OPD (atmospheric piston) for each telescope
-        if upstream_pistons is None:
-            Δφ = np.random.normal(0, self.Γ.to(u.nm).value, size=len(self.interferometer.telescopes))
-        else:
-            Δφ = upstream_pistons.to(u.nm).value
-        λ = self.interferometer.λ.to(u.nm).value
-
-        # Add the OPD error to the input fields
-        for i in range(len(ψi)):
-            ψi[i] = phase.shift_jit(ψi[i], Δφ, λ)
-
-        # Get output fields for all companions & star
-        out_fields = np.empty((nb_objects, nb_outs), dtype=np.complex128)
-
-        for companion, ψc in enumerate(ψi):
-            out_fields[companion] = self.interferometer.chip.get_output_fields(ψ=ψc, λ=self.interferometer.λ)
-
-        if mode == "flux":
-            # Acquire total photon counts for each output
-            outs = np.empty(nb_outs)
-            for o in range(nb_outs):
-                outs[o] = self.interferometer.camera.get_flux(out_fields[:, o])
-            return outs
-
-        elif mode in ("image", "demo"):
-            # Acquire a 2D detector image for each output
-            images = np.array([self.interferometer.camera.get_image(out_fields[:, o]) for o in range(nb_outs)])
-
-            if mode == "image":
-                return images
-
-            # mode == "demo": build a figure with one subplot per output
-            labels = self.interferometer.chip._raw_output_labels
-            ncols = min(nb_outs, 5)
-            nrows = (nb_outs + ncols - 1) // ncols
-            fig, axs = plt.subplots(nrows, ncols, figsize=(4 * ncols, 4 * nrows))
-            axs = np.array(axs).reshape(-1)
-            for o in range(nb_outs):
-                im = axs[o].imshow(images[o], origin="lower", cmap="hot")
-                axs[o].set_title(labels[o] if o < len(labels) else f"Output {o}")
-                axs[o].axis("off")
-                fig.colorbar(im, ax=axs[o], fraction=0.046, pad=0.04)
-            for o in range(nb_outs, len(axs)):
-                axs[o].axis("off")
-            fig.tight_layout()
-            return fig
-
-        else:
-            raise ValueError(f"Unknown mode '{mode}'. Expected 'flux', 'image', or 'demo'.")
+        rates = self._output_rates(self._draw_pistons(upstream_pistons))
+        return self._detect(rates, mode)
 
     def observe(self, spectral_samples=5, upstream_pistons: u.Quantity = None, mode: str = "flux"):
         """Observe the target in this context.
 
+        In polychromatic mode, the noiseless photon rates of each output are integrated over the band, then the
+        camera detects each output once.
+
         Args:
-            spectral_samples (int): Number of spectral samples to acquire (default: 5).
+            spectral_samples (int): Number of spectral samples (polychromatic mode only, default: 5).
             upstream_pistons (Optional[u.Quantity]): If provided, use this static
                 OPD error instead of random atmospheric piston. Shape: (n_telescopes,)
             mode (str): Output mode. Supported values are ``'flux'`` (total
@@ -676,81 +695,10 @@ class Context:
             np.ndarray[float] | np.ndarray[int] | matplotlib.figure.Figure:
                 Depends on ``mode``.
         """
-
-        # If this context use monochromatic approximation
         if self.monochromatic:
             return self.observe_monochromatic(upstream_pistons=upstream_pistons, mode=mode)
-
-        # Sampling bandwidth
-        λ_range = np.linspace(
-            self.interferometer.λ - self.interferometer.Δλ / 2,
-            self.interferometer.λ + self.interferometer.Δλ / 2,
-            spectral_samples,
-        )
-
-        nb_outs = self.interferometer.chip.nb_raw_outputs
-
-        # Atmospheric piston for each telescope (drawn once, shared across sub-bands)
-        if upstream_pistons is None:
-            Δφ = np.random.normal(0, self.Γ.value, size=len(self.interferometer.telescopes)) * self.Γ.unit
-        else:
-            Δφ = upstream_pistons
-
-        if mode == "flux":
-            # Initialize output array for flux integration
-            outs = np.empty((spectral_samples, nb_outs))
-
-            # Monochromatic approximation for each sub-band
-            for i, λ in enumerate(λ_range):
-                ctx_mono = copy(self)
-                ctx_mono.interferometer.λ = λ
-                ctx_mono.interferometer.Δλ = 1 * u.nm
-                ctx_mono._update_pf()
-                outs[i] = ctx_mono.observe_monochromatic(upstream_pistons=Δφ, mode="flux")
-
-            # Integrate over the bandwidth
-            # outs contains counts for a 1 nm bandwidth (ctx_mono.interferometer.Δλ)
-            # We integrate the spectral density (outs / 1 nm) over the wavelength range (in nm)
-            return np.trapezoid(outs, λ_range.to(u.nm).value, axis=0) / 1.0
-
-        elif mode in ("image", "demo"):
-            # Collect per-sub-band images and integrate over bandwidth
-            sample_images = None
-            for i, λ in enumerate(λ_range):
-                ctx_mono = copy(self)
-                ctx_mono.interferometer.λ = λ
-                ctx_mono.interferometer.Δλ = 1 * u.nm
-                ctx_mono._update_pf()
-                imgs = ctx_mono.observe_monochromatic(upstream_pistons=Δφ, mode="image")
-                # imgs shape: (nb_outs, resolution, resolution)
-                if sample_images is None:
-                    sample_images = np.empty((spectral_samples, *imgs.shape))
-                sample_images[i] = imgs
-
-            # Integrate spectral density over wavelength range (axis=0 is spectral axis)
-            integrated = np.trapezoid(sample_images, λ_range.to(u.nm).value, axis=0) / 1.0
-
-            if mode == "image":
-                return integrated
-
-            # mode == "demo": build a figure with one subplot per output
-            labels = self.interferometer.chip._raw_output_labels
-            ncols = min(nb_outs, 5)
-            nrows = (nb_outs + ncols - 1) // ncols
-            fig, axs = plt.subplots(nrows, ncols, figsize=(4 * ncols, 4 * nrows))
-            axs = np.array(axs).reshape(-1)
-            for o in range(nb_outs):
-                im = axs[o].imshow(integrated[o], origin="lower", cmap="hot")
-                axs[o].set_title(labels[o] if o < len(labels) else f"Output {o}")
-                axs[o].axis("off")
-                fig.colorbar(im, ax=axs[o], fraction=0.046, pad=0.04)
-            for o in range(nb_outs, len(axs)):
-                axs[o].axis("off")
-            fig.tight_layout()
-            return fig
-
-        else:
-            raise ValueError(f"Unknown mode '{mode}'. Expected 'flux', 'image', or 'demo'.")
+        rates = self._band_output_rates(self._draw_pistons(upstream_pistons), spectral_samples)
+        return self._detect(rates, mode)
 
     def observation_serie(
         self,

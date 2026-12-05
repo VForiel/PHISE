@@ -1,4 +1,3 @@
-
 import astropy.units as u
 import matplotlib.pyplot as plt
 import numba as nb
@@ -558,20 +557,9 @@ class N4x4_D8(Chip):
             ψ=ψ.astype(np.complex128), φ=φ_val, σ=σ_val, λ=λ.value, λ0=λ0, output_order=self.output_order
         )
 
-    def expected_outputs(self, ψ: np.ndarray[complex]) -> tuple[float, np.ndarray[float], np.ndarray[float]]:
-        """
-        Compute expected outputs from input fields using analytical model.
-
-        Args:
-            ψ (np.ndarray[complex]): Input complex fields for the 4 channels (shape (4,)).
-
-        Returns:
-            tuple:
-                - bright (float): Bright output intensity.
-                - darks (np.ndarray[float]): Dark outputs intensities (shape (6,)).
-                - kernels (np.ndarray[float]): Kernel outputs intensities (shape (3,)).
-        """
-        return expected_outputs_jit(ψ)
+    def expected_outputs(self, ψ: np.ndarray):
+        """No analytical model is available for this chip yet."""
+        raise NotImplementedError("N4x4_D8 has no analytical output model; use get_output_fields.")
 
     def process_outputs(self, out: np.ndarray[float]) -> np.ndarray[float]:
         """

@@ -7,6 +7,7 @@ from copy import deepcopy as copy
 import astropy.units as u
 from scipy import stats
 
+from . import utils
 from .test_statistics import ALL_TESTS
 
 

@@ -41,3 +41,17 @@ def cross_recombiner_2x2(beams: np.ndarray) -> np.ndarray:
         * np.array([[np.exp(1j * θ / 2), np.exp(-1j * θ / 2)], [np.exp(-1j * θ / 2), np.exp(1j * θ / 2)]])
     )
     return S @ beams
+
+
+IDEAL_MMI_4X4 = 0.5 * np.array(
+    [[1, 1, 1, 1], [1, -1j, 1j, -1], [1, 1j, -1j, -1], [1, -1, -1, 1]],
+    dtype=np.complex128,
+)
+"""Transfer matrix of the ideal 4x4 MMI kernel nuller: bright output, two conjugate outputs in quadrature, and a
+double-Bracewell output (thesis, chapter 2)."""
+
+
+def ideal_mmi_4x4_outputs(ψ: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """Output intensities of the ideal 4x4 MMI: bright, darks (3) and kernel (difference of the conjugate pair)."""
+    out = np.abs(IDEAL_MMI_4X4 @ np.asarray(ψ, dtype=np.complex128)) ** 2
+    return float(out[0]), out[1:], np.array([out[1] - out[2]])

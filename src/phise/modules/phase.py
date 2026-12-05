@@ -4,7 +4,6 @@ Utility functions to apply wavelength-dependent phase shifts, wrap phases
 into an interval, and add Gaussian noise.
 """
 
-
 import numba as nb
 import numpy as np
 from astropy import units as u

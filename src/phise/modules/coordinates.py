@@ -40,7 +40,7 @@ def get_maps_jit(N: int, fov: float) -> tuple[np.ndarray, np.ndarray, np.ndarray
         x_map[:, i] = v
         y_map[i, :] = v
     ρ_map = np.sqrt(x_map**2 + y_map**2) * fov / 2
-    θ_map = np.arctan2(y_map, x_map) % (2 * np.pi)
+    θ_map = np.arctan2(x_map, y_map) % (2 * np.pi)  # position angle: from north (y) through east (x)
     return x_map, y_map, θ_map, ρ_map
 
 
@@ -109,7 +109,7 @@ def ρθ_to_xy(ρ: u.Quantity, θ: u.Quantity, fov: u.Quantity) -> tuple[u.Quant
     """Convert (θ, ρ) to Cartesian coordinates (u, v) with units.
 
     Args:
-        θ: Parallactic angle in angle units (converted to ``u.rad``).
+        θ: Position angle (north through east) in angle units (converted to ``u.rad``).
         ρ: Angular separation (converted to radians for computation).
         fov: Total field of view (converted to radians for normalization).
 
@@ -128,13 +128,13 @@ def ρθ_to_xy_jit(ρ: float, θ: float, fov: float) -> tuple[float, float]:
     """Convert (θ, ρ) to normalized Cartesian coordinates (u, v) (njit version).
 
     Args:
-        θ: Parallactic angle in radians.
+        θ: Position angle (north through east) in radians.
         ρ: Angular separation in radians.
         fov: Total field of view in radians (used for normalization).
 
     Returns:
         Tuple ``(u, v)`` representing normalized positions in [-1, 1].
     """
-    x = 2 * ρ / fov * np.cos(θ)
-    y = 2 * ρ / fov * np.sin(θ)
+    x = 2 * ρ / fov * np.sin(θ)  # east
+    y = 2 * ρ / fov * np.cos(θ)  # north
     return x, y

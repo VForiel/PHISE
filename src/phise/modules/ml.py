@@ -6,7 +6,6 @@ rely on external variables/functions (``L``, ``STAR_SIGNALS``,
 ``kn_fields_jit``, etc.). They are not executed during documentation builds.
 """
 
-
 import matplotlib.pyplot as plt
 import numpy as np
 

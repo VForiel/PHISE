@@ -6,7 +6,7 @@ import numpy as np
 # ==============================================================================
 
 
-def get() -> "Context":
+def get(seed: int = 0):
     """Get a context representing the photonics lab for analysis.
 
     Uses:
@@ -44,7 +44,7 @@ def get() -> "Context":
             name="PHOB",  # Interferometer name
             chip=phise.N4x4_T8(
                 φ=np.zeros(4) * λ,  # Injected phase shifts
-                σ=np.random.rand(4) * λ,  # Manufacturing OPD errors
+                σ=np.random.default_rng(seed).random(4) * λ,  # Manufacturing OPD errors, reproducible
                 λ0=λ,
                 name="N4x4-T8",  # Kernel nuller name
             ),

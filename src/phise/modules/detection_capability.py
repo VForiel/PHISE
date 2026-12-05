@@ -1,11 +1,12 @@
 from copy import deepcopy as copy
 
 import astropy.units as u
-import matplotlib.pyplot as plt
 import numpy as np
 
+from ..classes.companion import Companion
+
 # ==============================================================================
-# Work In Progress
+# Work in progress, to be rewritten on the batch engine
 # ==============================================================================
 
 
@@ -20,7 +21,7 @@ def plot_detection_capability(
     stat_raw=np.median,
     stat_processed=np.median,
 ):
-    """Plot the detection capability curve for a given context.
+    """Detection maps in contrast and separation for a given context (work in progress, no plot yet).
 
     Args:
         ctx: PHISE context object containing the instrument and observation parameters.
@@ -39,7 +40,7 @@ def plot_detection_capability(
 
     # Forcing context to have only one companion
     ctx_h0.target.companions = []
-    ctx_h1.target.companions = [phise.Companion(c=c_min, ρ=r_min, θ=0 * u.deg, name="Test Companion")]
+    ctx_h1.target.companions = [Companion(c=c_min, ρ=r_min, θ=0 * u.deg, name="Test Companion")]
 
     # Generate contrast and separation axis
     contrast_ramp = np.logspace(np.log10(c_min), np.log10(c_max), resolution)
@@ -48,7 +49,6 @@ def plot_detection_capability(
     # Maps declaration (one for each raw output, one for each processed output, and one for the total (best of each output))
     n_maps = ctx.chip.nb_raw_outputs + ctx.chip.nb_processed_outputs + 1
     maps = np.empty((n_maps, resolution, resolution))
-    fig, axs = plt.subplots(1, n_maps, figsize=(5 * n_maps, 5))
 
     for i, ρ in enumerate(separation_ramp):
         for j, c in enumerate(contrast_ramp):
@@ -60,10 +60,12 @@ def plot_detection_capability(
 
             for k in range(samples):
                 ctx_h1.target.companions[0].c = c
-                raw_outputs[k] = ctx_h1.observe().chip.raw_outputs
-                processed_outputs[k] = ctx_h1.observe().chip.processed_outputs
+                raw_outputs[k] = ctx_h1.observe()
+                processed_outputs[k] = ctx_h1.chip.process_outputs(raw_outputs[k])
 
             # Fill maps with the chosen statistic of the distributions
             maps[0, i, j] = stat_raw(raw_outputs)
             maps[1 : 1 + ctx.chip.nb_raw_outputs, i, j] = stat_raw(raw_outputs, axis=0)
             maps[1 + ctx.chip.nb_raw_outputs :, i, j] = stat_processed(processed_outputs, axis=0)
+
+    return maps

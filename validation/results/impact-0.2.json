@@ -1,0 +1,21 @@
+{
+  "phise": "0.1.1",
+  "indicators": {
+    "VLTI: bright output, counts per 1 s exposure": 2923105465.28475,
+    "VLTI: null depth (darks / bright), median": 0.10296647262637865,
+    "VLTI: kernel signal-to-noise per frame, best kernel": 0.2362938724659138,
+    "VLTI: detection rate per frame at 1 % false alarms": 0.0095,
+    "SVLTI: bright output, counts per 1 s exposure": 3296531221.24375,
+    "SVLTI: null depth (darks / bright), median": 9.605798502467239e-06,
+    "SVLTI: kernel signal-to-noise per frame, best kernel": 875.1725430440115,
+    "SVLTI: detection rate per frame at 1 % false alarms": 1.0,
+    "LIFE: bright output, counts per 1 s exposure": 506083600.13274986,
+    "LIFE: null depth (darks / bright), median": 1.4507411994879422e-06,
+    "LIFE: kernel signal-to-noise per frame, best kernel": 0.022903097374835642,
+    "LIFE: detection rate per frame at 1 % false alarms": 0.017,
+    "Calibration: null depth before (errors |N(0,10 nm)|)": 0.00047984559552831423,
+    "Calibration: null depth after trial-and-error": 3.922655120553838e-12,
+    "Calibration: iterations": 266,
+    "Reference exposure time, VLTI, s": 3.03345423959742e-05
+  }
+}

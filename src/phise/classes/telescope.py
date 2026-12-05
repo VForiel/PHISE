@@ -51,7 +51,7 @@ class Telescope:
             raise ValueError("a must be in a surface area unit")
         self._a_unit = a.unit
         self._a = new_a
-        if self.parent_interferometer is not None:
+        if self.parent_interferometer is not None and self.parent_interferometer.parent_ctx is not None:
             self.parent_interferometer.parent_ctx._update_pf()
 
     @property
@@ -75,7 +75,7 @@ class Telescope:
             raise ValueError("r must have a shape of (2,)")
         self._r_unit = r.unit
         self._r = new_r
-        if self.parent_interferometer is not None:
+        if self.parent_interferometer is not None and self.parent_interferometer.parent_ctx is not None:
             self.parent_interferometer.parent_ctx._update_p()
 
     @property
@@ -115,7 +115,7 @@ def get_VLTI_UTs() -> list[Telescope]:
             standard UT configuration.
     """
     r = np.array([[0, 0], [24.812, 50.837], [54.840, 86.518], [113.231, 64.334]]) * u.m
-    a = 4 * np.pi * (4 * u.m) ** 2
+    a = np.pi * (8.2 * u.m) ** 2 / 4  # 8.2 m primary mirror
     return [Telescope(a=a, r=pos, name=f"UT {i + 1}") for (i, pos) in enumerate(r)]
 
 
@@ -126,5 +126,5 @@ def get_LIFE_telescopes() -> list[Telescope]:
         list[Telescope]: Four `Telescope` objects.
     """
     r = np.array([[0, 0], [1, 0], [0, 6], [1, 6]]) * 100 * u.m
-    a = np.pi * (2 * u.m) ** 2
+    a = np.pi * (2 * u.m) ** 2 / 4  # 2 m collectors (Quanz et al. 2022)
     return [Telescope(a=a, r=pos, name=f"LIFE telescope {i + 1}") for (i, pos) in enumerate(r)]

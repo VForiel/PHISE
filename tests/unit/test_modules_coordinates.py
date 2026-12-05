@@ -34,9 +34,9 @@ def test_ρθ_to_xy_edge_cases():
     assert np.allclose(ux_val, 0.0)
     assert np.allclose(uy_val, 0.0)
 
-    # maximum radial maps: ρ = fov/2 at θ=pi -> x=-1
+    # maximum radial maps: ρ = fov/2 at position angle π (south) -> y=-1
     ux2, uy2 = coordinates.ρθ_to_xy(ρ=fov / 2, θ=np.pi * u.rad, fov=fov)
     ux2_val = getattr(ux2, "value", ux2)
     uy2_val = getattr(uy2, "value", uy2)
-    assert np.isclose(ux2_val, -1.0, atol=1e-9)
-    assert np.isclose(uy2_val, 0.0, atol=1e-9)
+    assert np.isclose(ux2_val, 0.0, atol=1e-9)
+    assert np.isclose(uy2_val, -1.0, atol=1e-9)

@@ -58,7 +58,7 @@ def get_unique_source_input_fields_jit(
               \\, p_{i,\\text{rot}} \\sin\\rho \\right)
 
     where :math:`p_{i,\\text{rot}}` is the projected baseline component
-    after rotating by the parallactic angle :math:`-\\theta`.
+    along the direction of the source, of position angle :math:`\\theta` (north through east).
 
     Parameters
     ----------
@@ -67,7 +67,7 @@ def get_unique_source_input_fields_jit(
     ρ : float
         Angular separation of the source [rad].
     θ : float
-        Parallactic angle of the source [rad].
+        Position angle of the source, north through east [rad].
     λ : float
         Observation wavelength [m].
     p : np.ndarray, shape (n_telescopes, 2)
@@ -84,8 +84,9 @@ def get_unique_source_input_fields_jit(
     s = np.empty(p.shape[0], dtype=np.complex128)
 
     for i, t in enumerate(p):
-        # Rotate projected positions by the parallactic angle
-        p_rot = t[0] * np.cos(-θ) - t[1] * np.sin(-θ)
+        # Projected position along the direction of the source; θ is the position angle (north through east),
+        # t[0] points east and t[1] north.
+        p_rot = t[0] * np.sin(θ) + t[1] * np.cos(θ)
 
         # Geometric phase delay from source position
         Φ = 2 * np.pi * p_rot * np.sin(ρ) / λ
@@ -242,7 +243,7 @@ def get_analytical_transmission_map_jit(
             # Input phases from source position (rotated projection)
             φ = np.empty(4)
             for i in range(4):
-                p_rot = p[i, 0] * np.cos(-θ) - p[i, 1] * np.sin(-θ)
+                p_rot = p[i, 0] * np.sin(θ) + p[i, 1] * np.cos(θ)  # θ: position angle
                 φ[i] = 2 * π * p_rot * np.sin(ρ) / λ
 
             # Amplitude 0.5 → matches SuperKN normalisation convention
@@ -582,7 +583,7 @@ def plot_analytical_transmission_maps(
 
         φ = np.empty(4)
         for i in range(4):
-            p_rot = p[i, 0] * np.cos(-θ) - p[i, 1] * np.sin(-θ)
+            p_rot = p[i, 0] * np.sin(θ) + p[i, 1] * np.cos(θ)  # θ: position angle
             φ[i] = 2 * np.pi * p_rot * np.sin(ρ) / λ
 
         ψ = np.empty(4, dtype=np.complex128)

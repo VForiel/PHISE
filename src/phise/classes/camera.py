@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from numbers import Integral
 from typing import TYPE_CHECKING
 
@@ -80,17 +81,13 @@ def _get_image_jit(
                 else:  # Avoid overflow with Poisson method at high flux
                     image[i, j] = int(image[i, j] + np.random.normal(0.0, np.sqrt(image[i, j])))
 
-                # Dark current noise
-                dark_current = np.random.poisson(dc * e)
+                # Dark current adds thermal electrons; the full well limits the electrons collected
+                electrons = image[i, j] + np.random.poisson(dc * e)
+                if electrons > fwc:
+                    electrons = fwc
 
-                # Read out noise
-                readout_noise = np.random.normal(0.0, ron)
-
-                # Total photo-electrons
-                image[i, j] = image[i, j] + readout_noise + dark_current
-
-                if image[i, j] > fwc:
-                    image[i, j] = fwc
+                # Read-out noise is added when the pixel is read, after saturation
+                image[i, j] = electrons + np.random.normal(0.0, ron)
 
                 image[i, j] = np.rint(image[i, j] / gain)
 
@@ -101,19 +98,24 @@ def _get_image_jit(
 
 
 @nb.njit(cache=True)
-def _flux_to_amplitude(flux: float, sigma_x: float, sigma_y: float) -> float:
-    """Convert a total Gaussian flux into a peak amplitude.
+def _pixel_fractions(resolution: int, spot_size: float) -> np.ndarray:
+    """Fraction of the light of a centred Gaussian spot that falls on each pixel of a square grid.
 
-    The integrated flux of a 2D Gaussian is
+    A pixel spanning ``[x - 1/2, x + 1/2]`` receives ``(Φ(x + 1/2) - Φ(x - 1/2))`` of the light along each axis, where
+    ``Φ(x) = (1 + erf(x / (σ √2))) / 2`` is the cumulative distribution of the spot profile of width ``σ``
+    (``spot_size``, in pixels). The 2D fraction is the product of the two axes.
 
-    .. math::
-
-        F = 2\\pi \\sigma_x \\sigma_y A
-
-    where ``A`` is the peak amplitude.
+    A single pixel is a photometric detector: it collects the whole output, whatever ``spot_size``.
     """
+    if resolution == 1:
+        return np.ones((1, 1))
 
-    return flux / (2.0 * math.pi * sigma_x * sigma_y)
+    edges = np.arange(resolution + 1) - resolution / 2  # pixel edges, grid centred on the spot
+    cumulative = np.empty(resolution + 1)
+    for k in range(resolution + 1):
+        cumulative[k] = 0.5 * (1.0 + math.erf(edges[k] / (spot_size * math.sqrt(2.0))))
+    per_axis = cumulative[1:] - cumulative[:-1]
+    return np.outer(per_axis, per_axis)
 
 
 @nb.njit(cache=True)
@@ -122,18 +124,8 @@ def _get_spot_profile(
     spot_size: float,
     flux: float,
 ) -> np.ndarray:
-    """Draw a 2D Gaussian spot profile on a square grid."""
-
-    x = np.zeros((resolution, resolution))
-    y = np.zeros((resolution, resolution))
-    for i in range(resolution):
-        x[i, :] = np.arange(resolution) - (resolution - 1) / 2
-        y[:, i] = np.arange(resolution) - (resolution - 1) / 2
-
-    σ = spot_size
-    a = _flux_to_amplitude(flux, σ, σ)
-
-    return a * np.exp(-0.5 * ((x / σ) ** 2 + (y / σ) ** 2))
+    """Number of photons received by each pixel from an output carrying ``flux`` photons."""
+    return flux * _pixel_fractions(resolution, spot_size)
 
 
 # ==============================================================================
@@ -251,11 +243,13 @@ class Camera:
         if e_val <= 0:
             raise ValueError("e must be positive")
 
-        # Check if the camera if not totally saturated by the dark current. Show a warning if the requested exposure time is above the dark saturation time (fwc/dc), which means that the dark current will saturate the camera even in the absence of any light.
-        max_e = self.fwc / self.dc
-        if e_val > max_e:
-            print(
-                f"⚠️ Warning: The requested exposure time {e_val:.2g} is above the dark saturation time {max_e:.2g}. The camera will be saturated by the dark current even in the absence of any light."
+        # Warn when the dark current alone fills the wells during the exposure (saturation time fwc / dc).
+        if self.dc > 0 and e_val > self.fwc / self.dc:
+            warnings.warn(
+                f"The exposure time {e_val:.2g} s is above the dark saturation time {self.fwc / self.dc:.2g} s: "
+                "the dark current alone saturates the camera.",
+                UserWarning,
+                stacklevel=2,
             )
 
         self._e_unit = e.unit

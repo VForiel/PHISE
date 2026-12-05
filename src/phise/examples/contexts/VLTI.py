@@ -1,62 +1,31 @@
+"""VLTI scenario: the four Unit Telescopes in H band, with the cophasing residual of a ground-based array."""
+
+from __future__ import annotations
+
 import astropy.units as u
-import numpy as np
 
-# ==============================================================================
-# VLTI Context
-# ==============================================================================
+from ._common import kernel_nulling_context
 
 
-def get() -> "Context":
-    """Get a default VLTI context for analysis.
+def get(seed: int = 0):
+    """VLTI with the 4 UTs, a SuperKN at 1.55 µm, 100 nm RMS of piston residual (thesis, chapter 3).
 
-    Uses:
-        - VLTI with 4 UTs
-        - First generation active kernel nuller
-        - Vega as target star and a hypothetical 2 mas, 1e-6 contrast companion
+    Target: magnitude 0 star at declination -64.71°, companion of contrast 1e-2 at 4 mas. Observation of 8 h
+    centred on the meridian, exposures of 5 min.
+
+    Args:
+        seed: Seed of the manufacturing errors of the chip.
     """
-
     import phise
 
-    λ = 1.55 * u.um  # Central wavelength
-
-    ctx = phise.Context(
-        h=0 * u.hourangle,  # Central hour angle
-        Δh=8 * u.hourangle,  # Hour angle range
-        Γ=100 * u.nm,  # Input cophasing error (RMS)
-        monochromatic=True,
-        name="Default Context",  # Context name
-        interferometer=phise.Interferometer(
-            l=-24.6275 * u.deg,  # Latitude
-            λ=λ,  # Central wavelength
-            Δλ=0.1 * u.um,  # Bandwidth
-            fov=10 * u.mas,  # Field of view
-            η=0.02,  # Optical efficiency
-            telescopes=phise.telescope.get_VLTI_UTs(),
-            name="VLTI",  # Interferometer name
-            chip=phise.SuperKN(
-                φ=np.zeros(14) * u.nm,  # Injected phase shifts
-                σ=np.abs(np.random.normal(0, 10, 14)) * u.nm,  # Manufacturing OPD errors
-                λ0=λ,
-                name="First Generation Kernel-Nuller",  # Kernel nuller name
-            ),
-            camera=phise.Camera(
-                e=5 * u.min,  # Exposure time
-                name="Default Camera",  # Camera name
-            ),
-        ),
-        target=phise.Target(
-            f=1e-12 * u.W / u.m**2 / u.nm,  # Target flux (Sun-like star at 10 pc)
-            δ=-64.71 * u.deg,  # Target declination
-            name="Sun-like @ 10pc",  # Target name
-            companions=[
-                phise.Companion(
-                    c=1e-2,  # Companion contrast
-                    ρ=4 * u.mas,  # Companion angular separation
-                    θ=0 * u.deg,  # Companion position angle
-                    name="Hypothetical Companion",  # Companion name
-                ),
-            ],
-        ),
+    return kernel_nulling_context(
+        name="VLTI",
+        telescopes=phise.telescope.get_VLTI_UTs(),
+        latitude=-24.6275 * u.deg,  # Paranal
+        λ=1.55 * u.um,
+        Δλ=0.1 * u.um,
+        Γ=100 * u.nm,
+        Δh=8 * u.hourangle,
+        companion_contrast=1e-2,
+        seed=seed,
     )
-
-    return ctx

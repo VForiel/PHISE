@@ -1,63 +1,33 @@
+"""LIFE scenario: four 2 m collectors in space, observing in the thermal infrared."""
+
+from __future__ import annotations
+
 import astropy.units as u
-import numpy as np
 
-# ==============================================================================
-# LIFE Context
-# ==============================================================================
+from ._common import kernel_nulling_context
 
 
-def get() -> "Context":
-    """Get a default LIFE context for analysis.
+def get(seed: int = 0, λ: u.Quantity = 4 * u.um):
+    """LIFE with 4 collectors on a 100 m × 600 m rectangle, a SuperKN, 1 nm RMS of piston residual.
 
-    Uses:
-        - 4 telescopes of LIFE
-        - First generation active kernel nuller
-        - Vega as target star and a hypothetical 2 mas, 1e-6 contrast companion
+    Wavelength 4 µm (thesis, chapter 3; version 0.1 used 1.55 µm, still available with ``λ=1.55 * u.um``).
+    Target: magnitude 0 star, companion of contrast 1e-6 at 4 mas. The rotation of the array around the line of
+    sight is emulated by an observer at the pole over 24 h of hour angle, until arrays can rotate.
+
+    Args:
+        seed: Seed of the manufacturing errors of the chip.
+        λ: Central wavelength.
     """
-
     import phise
 
-    # LIFE range: 4 to 18 μm
-    λ = 1.55 * u.um  # Central wavelength
-
-    ctx = phise.Context(
-        h=0 * u.hourangle,  # Central hour angle
-        Δh=24 * u.hourangle,  # Hour angle range
-        Γ=1 * u.nm,  # Input cophasing error (RMS)
-        name="Default Context",  # Context name
-        monochromatic=True,
-        interferometer=phise.Interferometer(
-            l=-90 * u.deg,  # Latitude
-            λ=λ,  # Central wavelength
-            Δλ=0.1 * u.um,  # Bandwidth
-            fov=10 * u.mas,  # Field of view
-            η=0.02,  # Optical efficiency
-            telescopes=phise.telescope.get_LIFE_telescopes(),
-            name="LIFE",  # Interferometer name
-            chip=phise.SuperKN(
-                φ=np.zeros(14) * u.nm,  # Injected phase shifts
-                σ=np.abs(np.random.normal(0, 10, 14)) * u.nm,  # Manufacturing OPD errors
-                λ0=λ,
-                name="First Generation Kernel-Nuller",  # Kernel nuller name
-            ),
-            camera=phise.Camera(
-                e=5 * u.min,  # Exposure time
-                name="Default Camera",  # Camera name
-            ),
-        ),
-        target=phise.Target(
-            f=1e-12 * u.W / u.m**2 / u.nm,  # Target flux (Sun-like star at 10 pc)
-            δ=-64.71 * u.deg,  # Target declination
-            name="Sun-like @ 10pc",  # Target name
-            companions=[
-                phise.Companion(
-                    c=1e-6,  # Companion contrast
-                    ρ=4 * u.mas,  # Companion angular separation
-                    θ=0 * u.deg,  # Companion position angle
-                    name="Hypothetical Companion",  # Companion name
-                ),
-            ],
-        ),
+    return kernel_nulling_context(
+        name="LIFE",
+        telescopes=phise.telescope.get_LIFE_telescopes(),
+        latitude=-90 * u.deg,
+        λ=λ,
+        Δλ=0.1 * u.um,
+        Γ=1 * u.nm,
+        Δh=24 * u.hourangle,
+        companion_contrast=1e-6,
+        seed=seed,
     )
-
-    return ctx

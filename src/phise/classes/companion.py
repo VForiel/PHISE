@@ -13,7 +13,7 @@ class Companion:
     Args:
         c (float): Contrast relative to the host star (must be >= 0).
         ρ (u.Quantity): Angular separation (e.g., ``100 * u.mas``).
-        θ (u.Quantity): Parallactic angle (e.g., ``0.1 * u.rad``).
+        θ (u.Quantity): Position angle, from north through east (e.g., ``30 * u.deg``).
         name (str, optional): Readable companion name.
 
     Raises:
@@ -37,7 +37,7 @@ class Companion:
         res = f'Companion "{self.name}"\n'
         res += f"  Contrast: {self.c:.2g}\n"
         res += f"  Angular separation: {self.ρ:.2g}\n"
-        res += f"  Parallactic angle: {self.θ:.2g}"
+        res += f"  Position angle: {self.θ:.2g}"
         return res
 
     @property
@@ -89,7 +89,7 @@ class Companion:
 
     @property
     def θ(self) -> u.Quantity:
-        """Parallactic angle (u.Quantity in radians).
+        """Position angle, from north through east (u.Quantity).
 
         Returns:
             u.Quantity: Angle in radians.
@@ -98,7 +98,7 @@ class Companion:
 
     @θ.setter
     def θ(self, θ: u.Quantity):
-        """Set the parallactic angle.
+        """Set the position angle (north through east).
 
         Args:
             θ (u.Quantity): Angle quantity (e.g., ``0.1 * u.rad`` or ``10 * u.deg``).

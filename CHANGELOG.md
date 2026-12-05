@@ -21,6 +21,29 @@ with an identifier `Cn`.
 - `phise.__version__` comes from the package metadata; importing PHISE no longer reads `pyproject.toml` nor runs
   `git`.
 
+- **Companion angles are position angles**, measured from north through east (formerly from east towards north):
+  `PA = 90° − θ_old` (correction C8).
+- The LIFE preset observes at 4 µm (`get_LIFE(λ=1.55 * u.um)` for the former wavelength); presets take a `seed`.
+
+### Fixed
+
+Physics corrections:
+
+- C1: the detector integrates the spot over each pixel; a single pixel counts the whole output (counts were
+  1/(2π) of the photons with the default camera).
+- C2: manufacturing errors apply to the 14 shifters of SuperKN (only 4 were applied).
+- C3: collecting areas of the UTs (8.2 m) and LIFE collectors (2 m).
+- C4: the polychromatic mode integrates noiseless rates over the band and detects once.
+- C5: `SuperKN.rebind_outputs` recovers the wiring of the outputs.
+- C6: saturation applies to electrons, before the read-out noise.
+- C7: reproducible presets.
+- C9: `Camera(dc=0)`, detached telescopes, `plot_distributions` without H0, `expected_outputs` of the N4x4 chips,
+  detection-capability draft and saved ROC curves no longer raise.
+
+### Added
+
+- `SVLTI` preset (VLTI without atmosphere); independent validation suite (`tests/validation`).
+
 ### Removed
 
 - Commented-out legacy code of `phise.modules.mmi`.

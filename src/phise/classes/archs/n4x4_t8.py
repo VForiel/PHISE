@@ -11,6 +11,7 @@ except Exception:
     pass
 from io import BytesIO
 
+from ...modules import mmi
 from ..chip import Chip
 
 
@@ -600,20 +601,13 @@ class N4x4_T8(Chip):
             Cout=self.Cout,
         )
 
-    def expected_outputs(self, ψ: np.ndarray[complex]) -> tuple[float, np.ndarray[float], np.ndarray[float]]:
-        """
-        Compute expected outputs from input fields using analytical model.
-
-        Args:
-            ψ (np.ndarray[complex]): Input complex fields for the 4 channels (shape (4,)).
+    def expected_outputs(self, ψ: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+        """Outputs of the ideal 4x4 MMI for the input fields ``ψ`` (no crosstalk, no phase error).
 
         Returns:
-            tuple:
-                - bright (float): Bright output intensity.
-                - darks (np.ndarray[float]): Dark outputs intensities (shape (6,)).
-                - kernels (np.ndarray[float]): Kernel outputs intensities (shape (3,)).
+            tuple: bright intensity, intensities of the 3 other outputs, kernel (shape (1,)).
         """
-        return expected_outputs_jit(ψ)
+        return mmi.ideal_mmi_4x4_outputs(ψ)
 
     def process_outputs(self, out: np.ndarray[float]) -> np.ndarray[float]:
         """
