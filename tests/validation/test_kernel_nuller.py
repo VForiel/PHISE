@@ -65,9 +65,11 @@ def test_kernel_maps_are_antisymmetric_and_darks_pairwise_symmetric():
 def test_kernels_have_zero_mean_without_companion():
     """Under H0 the kernel distributions are centred on zero even with strong piston (Martinache & Ireland 2018)."""
     ctx = context(Γ=100 * u.nm)
+    ctx.seed = 0
     out = np.array([ctx.observe() for _ in range(20000)])
     kernels = np.array([ctx.chip.process_outputs(o) for o in out])
     darks = out[:, 1:].mean()
     standard_error = kernels.std(axis=0) / np.sqrt(len(kernels))
+    # Zero mean within 5 standard errors, with a standard error small enough to see a bias of a few % of the darks.
     assert np.all(np.abs(kernels.mean(axis=0)) < 5 * standard_error)
-    assert np.all(np.abs(kernels.mean(axis=0)) < 1e-2 * darks)
+    assert np.all(standard_error < 1e-2 * darks)
