@@ -80,10 +80,11 @@ class PSDPiston:
         dt = to_value(self.frame_period, u.s)
         f = np.fft.rfftfreq(n_frames, dt)
         df = 1 / (n_frames * dt)
-        # A real Gaussian series of one-sided PSD S has Fourier coefficients of variance S df n² / 2 per component
-        # (real and imaginary parts each S df n² / 4), so that the variance of the series is Σ S df.
+        # irfft gives x_j = (1/n) [2 Σ_k Re(X_k exp(2iπjk/n)) + X_Nyquist (-1)^j]. With real and imaginary parts of
+        # X_k of variance A_k², component k adds 4 A_k² / n² to the variance of the series; A_k = n sqrt(S_k df) / 2
+        # makes it S_k df, so that the variance of the series is Σ S df (half a bin at the Nyquist frequency).
         amplitude = np.zeros_like(f)
-        amplitude[1:] = np.sqrt(self.psd(f[1:]) * df / 2) * n_frames
+        amplitude[1:] = n_frames * np.sqrt(self.psd(f[1:]) * df) / 2
         spectrum = amplitude[:, None] * (
             rng.normal(size=(len(f), n_telescopes)) + 1j * rng.normal(size=(len(f), n_telescopes))
         )

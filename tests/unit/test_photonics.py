@@ -122,6 +122,31 @@ def test_mmi_kernel_nuller_is_the_ideal_4x4_mmi():
     np.testing.assert_allclose(chip.process_outputs(out), [out[1] - out[2]], atol=1e-15)
 
 
+def _n4x4_chips(ideal: bool) -> list:
+    zero = np.zeros(4) * u.nm
+    if ideal:
+        return [phise.N4x4_T8_Ideal(φ=zero, σ=zero, λ0=Λ), ph.n4x4_t8_ideal(λ0=Λ)]
+    return [phise.N4x4_T8(φ=zero, σ=zero, λ0=Λ), ph.n4x4_t8(λ0=Λ)]
+
+
+@pytest.mark.parametrize("chip", _n4x4_chips(ideal=False) + _n4x4_chips(ideal=True))
+def test_n4x4_kernel_is_the_difference_of_the_quadrature_outputs(chip):
+    """4x4 MMI kernel nuller: outputs bright, dark 1, dark 2, double Bracewell, and K = I_D1 - I_D2."""
+    np.testing.assert_allclose(chip.process_outputs(np.array([10.0, 3.0, 1.0, 0.5])), [2.0])
+
+
+@pytest.mark.parametrize("chip", _n4x4_chips(ideal=True))
+def test_n4x4_kernel_is_odd(chip):
+    """Mirrored source (conjugate input phasors): the two quadrature outputs swap, so the kernel changes sign."""
+    rng = np.random.default_rng(5)
+    for phases in rng.uniform(0, 2 * np.pi, (5, 4)):
+        ψ = np.exp(1j * phases)
+        k = chip.process_outputs(np.abs(chip.get_output_fields(ψ, Λ)) ** 2)
+        k_mirror = chip.process_outputs(np.abs(chip.get_output_fields(ψ.conj(), Λ)) ** 2)
+        assert abs(k[0]) > 1e-3
+        np.testing.assert_allclose(k_mirror, -k, atol=1e-14)
+
+
 def test_measured_matrices_round_trip(tmp_path):
     path = tmp_path / "crosstalk_in.json"
     ph.save_matrix(path, ph.CROSSTALK_IN_T8, description="input crosstalk, PHOBos bench")

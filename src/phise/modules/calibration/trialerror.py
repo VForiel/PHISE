@@ -1,8 +1,4 @@
-"""Trial-and-error calibration for photonic interferometers.
-
-This module provides genetic algorithm optimization for phase shifter tuning
-in kernel nulling interferometers (SuperKN architecture).
-"""
+"""Trial-and-error calibration of the phase shifters of a kernel nuller (SuperKN and the N4x4 chips)."""
 
 import logging
 
@@ -23,15 +19,13 @@ def calibrate_gen(
     figsize: tuple = (10, 10),
     save_as=None,
 ) -> dict:
-    """Optimize phase shifter offsets to maximize nulling performance.
+    """Calibrate the shifters by trial and error on simulated observations of ``ctx``.
 
-    Uses a genetic algorithm (trial-and-error) approach to find optimal phase
-    shifter values for maximizing bright output and minimizing kernel null depth
-    in a SuperKN kernel nuller architecture.
-
-    The optimization works on two groups of shifters:
-    - Group 1 (φb): Shifters that redirect light to bright output
-    - Group 2 (φk): Shifters that maintain symmetry of dark outputs
+    Each shifter is tried at ±Δφ around its value and moved to the best of the three positions. The shifters of
+    ``chip.bright_shifters_indices`` (they send the light to the bright output) maximise the bright output; those of
+    ``chip.kernel_shifters_indices`` (they balance the dark outputs) minimise the mean absolute kernel. After each pass
+    the step is multiplied by ``β``, from λ/4 down to 1e-6 (unit of λ). The context is changed: its hour-angle span
+    is reduced to one exposure and the chip keeps the shifters found, wrapped into one wavelength.
 
     Args:
         ctx: Context object with interferometer, target, and observation settings
@@ -49,9 +43,6 @@ def calibrate_gen(
     """
 
     ctx.Δh = ctx.interferometer.camera.e.to(u.hour).value * u.hourangle
-
-    ψ = np.sqrt(ctx.pf.to(1 / ctx.interferometer.camera.e.unit).value) * (1 + 0j)  # Perfectly cophased inputs
-    total_execpted_photons = np.sum(np.abs(ψ) ** 2)
 
     ε = 1e-6 * ctx.interferometer.λ.unit  # Minimum shift step size
 
@@ -73,8 +64,11 @@ def calibrate_gen(
     depth_history = []
     shifters_history = []
 
-    nb_raw_outs = ctx.interferometer.chip.nb_raw_outputs
-    nb_processed_outs = ctx.interferometer.chip.nb_processed_outputs
+    chip = ctx.interferometer.chip
+
+    def kernel_metric(outs):
+        """Mean absolute kernel."""
+        return 1 / chip.nb_processed_outputs * np.sum(np.abs(chip.process_outputs(outs)))
 
     Δφ = ctx.interferometer.λ / 4
     while Δφ > ε:
@@ -83,7 +77,7 @@ def calibrate_gen(
         for i in φb + φk:
             log = ""
 
-            # Getting observation with different phase shifts
+            # Observations with the shifter moved by +Δφ, -Δφ and back to its value
             ctx.interferometer.chip.φ[i] += Δφ
             outs_pos = ctx.observe()
 
@@ -97,26 +91,9 @@ def calibrate_gen(
             b_neg = outs_neg[0]
             b_old = outs_old[0]
 
-            n_pos = np.sum(outs_pos[1:])
-            n_neg = np.sum(outs_neg[1:])
-            n_old = np.sum(outs_old[1:])
-
-            # Using the actual number of processed outputs
-            k_old = (
-                1
-                / ctx.interferometer.chip.nb_processed_outputs
-                * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_old)))
-            )
-            k_pos = (
-                1
-                / ctx.interferometer.chip.nb_processed_outputs
-                * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_pos)))
-            )
-            k_neg = (
-                1
-                / ctx.interferometer.chip.nb_processed_outputs
-                * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_neg)))
-            )
+            k_pos = kernel_metric(outs_pos)
+            k_neg = kernel_metric(outs_neg)
+            k_old = kernel_metric(outs_old)
 
             # Save the history
             depth_history.append(k_old / b_old)

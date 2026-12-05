@@ -137,14 +137,14 @@ class Camera:
             (for example ``1 * u.s``).
         ideal (bool): If ``True``, the camera is noise-free.
         name (str): Human-readable name for the camera.
-        ron (float): Read-out noise in electrons rms. Default: 0.0.
-        dc (float): Dark current in electrons/pixel/s. Default: 0.0.
+        ron (float): Read-out noise in electrons rms. Default: 10.0.
+        dc (float): Dark current in electrons/pixel/s. Default: 100.0.
         fwc (float): Full-well capacity in electrons. Default: infinity.
         qe (float): Quantum efficiency in the range [0, 1]. Default: 1.0.
         gain (float): Gain in electrons/ADU. Default: 1.0.
         resolution (int): Detector side length in pixels. Default: 1.
         spot_size (float): Standard deviation of the 2D Gaussian profile in pixels. Default: 1.0.
-        hdr (list[float]): List of exposure times for HDR acquisition, relative to the primary exposure time. Default: None (no HDR).
+        seed (int | np.random.Generator | None): Seed or generator of the detector noise.
 
     Raises:
         TypeError: If a typed argument has an invalid type.
@@ -163,9 +163,7 @@ class Camera:
         "_gain",
         "_resolution",
         "_spot_size",
-        "_hdr",
         "_dark",
-        "_hdr_darks",
         "_update_dark_on_change",
         "_rng",
     )
@@ -183,7 +181,6 @@ class Camera:
         gain: float = 1.0,
         resolution: int = 1,
         spot_size: float = 1.0,
-        hdr: list[float] = None,
         seed: int | np.random.Generator | None = None,
     ):
 
@@ -201,10 +198,8 @@ class Camera:
         self.resolution = resolution
         self.spot_size = spot_size
         self.e = e
-        self.hdr = hdr if hdr is not None else []
 
         self._dark = None
-        self._hdr_darks = None
         self._update_dark_on_change = True
 
     # Special methods ---------------------------------------------------------
@@ -213,9 +208,7 @@ class Camera:
         res = f'Camera "{self.name}"\n'
         res += f"  Exposure time: {self.e:.2g}\n"
         res += f"  QE: {(self.qe * 100):.2g}% | RON: {self.ron:.2g} e- | DC: {self.dc:.2g} e-/s | Gain: {self.gain:.2g} e-/ADU\n"
-        res += (
-            f"  Resolution: {self.resolution} px | Spot size: {self.spot_size} px | HDR: {self.hdr} * exposure time\n"
-        )
+        res += f"  Resolution: {self.resolution} px | Spot size: {self.spot_size} px\n"
         return res
 
     def __repr__(self) -> str:
@@ -265,6 +258,8 @@ class Camera:
         if not isinstance(ideal, bool):
             raise TypeError("ideal must be a boolean")
         self._ideal = ideal
+        if self._update_dark_on_change:
+            self.update_all_darks()
 
     @property
     def name(self) -> str:
@@ -365,24 +360,6 @@ class Camera:
         if self._update_dark_on_change:
             self.update_all_darks()
 
-    @property
-    def hdr(self) -> bool:
-        """List of exposure times for HDR acquisition, relative to the primary exposure time."""
-        return self._hdr
-
-    @hdr.setter
-    def hdr(self, hdr: list[float]):
-        if not isinstance(hdr, list):
-            raise TypeError("hdr must be a list of floats")
-        for val in hdr:
-            if not isinstance(val, (int, float)):
-                raise TypeError("hdr must be a list of floats")
-            if val <= 0:
-                raise ValueError("hdr values must be positive")
-        self._hdr = [float(val) for val in hdr]
-        if self._update_dark_on_change:
-            self.update_all_darks()
-
     # Public methods ----------------------------------------------------------
 
     def take_dark(self, N: int = 1000, e: u.Quantity = None, rng: np.random.Generator | None = None) -> np.ndarray:
@@ -407,9 +384,8 @@ class Camera:
         self.update_all_darks()
 
     def update_all_darks(self):
-        """Forget the master darks: they are acquired again, with the current settings, when next needed."""
+        """Forget the master dark: it is acquired again, with the current settings, when next needed."""
         self._dark = None
-        self._hdr_darks = None
 
     @property
     def dark(self) -> np.ndarray:
@@ -434,7 +410,8 @@ class Camera:
             psi: Complex amplitudes reaching the output (photons/s once squared); their intensities add up.
             rng: Random number generator; the generator of the camera by default.
         """
-        return self._acquire(psi, self._rng if rng is None else rng, e=self._e.to_value(u.s), dark=self.dark)
+        dark = None if self._ideal else self.dark
+        return self._acquire(psi, self._rng if rng is None else rng, e=self._e.to_value(u.s), dark=dark)
 
     def read(self, photons: np.ndarray, rng: np.random.Generator | None = None) -> np.ndarray:
         """Detected values (ADU, dark subtracted) of a batch of outputs that received ``photons`` photons each.

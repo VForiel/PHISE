@@ -85,9 +85,9 @@ def processing_matrix(chip) -> np.ndarray:
 
 # JAX path ------------------------------------------------------------------------------------------------------------
 #
-# The same chain written with jax.numpy: it runs on a GPU when one is available and gives exact gradients
-#. Computations use double precision inside a local ``jax.enable_x64`` context, without changing the
-# global JAX configuration of the user.
+# The same chain written with jax.numpy: it runs on a GPU when one is available and gives exact gradients.
+# Computations use double precision inside a local ``jax.enable_x64`` context, without changing the global JAX
+# configuration of the user.
 
 
 def _jax_rates(rates, positions, offsets, pistons, λ, matrix):

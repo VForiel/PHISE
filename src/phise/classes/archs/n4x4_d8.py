@@ -1,15 +1,12 @@
+"""N4x4-D8 chip of version 0.1: two stages of 2x2 nullers with eight phase shifters and measured crosstalk."""
+
+import logging
+import warnings
+
 import astropy.units as u
 import matplotlib.pyplot as plt
 import numba as nb
 import numpy as np
-
-try:
-    plt.rcParams["image.origin"] = "lower"
-except Exception:
-    pass
-
-import logging
-import warnings
 
 from ...aliases import ascii_aliases
 from ...modules.phase import bound
@@ -31,28 +28,25 @@ def get_output_fields_jit(
     λ: float,
     λ0: float,
     output_order: np.ndarray[int],
-) -> tuple[np.ndarray[float], np.ndarray[float], np.ndarray[float], float]:
-    """Simulate a 4-telescope Kernel Nuller propagation (numeric approach).
+) -> np.ndarray[complex]:
+    """Output fields of the chip, ``E_out = C_out · N · R · P2 · N · P1 · C_in · E_in``.
 
-    Note: Does not account for input attenuation and OPD.
+    ``P1`` and ``P2`` hold four phase shifters each, evaluated at the design wavelength ``λ0`` (no chromatic
+    response), ``N`` two 2x2 nullers on the pairs of guides (0, 1) and (2, 3), and ``R`` swaps guides 1 and 2. Input
+    attenuation and OPD are applied by the caller.
 
     Args:
-        ψ (np.ndarray[complex]): Array of 4 input complex amplitudes.
-        φ (np.ndarray[float]): Array of 14 injected OPDs (wavelength units).
-        σ (np.ndarray[float]): Array of 14 intrinsic OPD errors (wavelength units).
-        λ (float): Wavelength of the light.
-        λ0 (float): Reference wavelength (wavelength units).
-        output_order (np.ndarray[int]): Order of the outputs.
+        ψ: Complex amplitudes of the 4 inputs.
+        φ: Set points of the 8 shifters (OPD, same unit as ``λ0``).
+        σ: Manufacturing errors of the 8 shifters (OPD, same unit as ``λ0``).
+        λ: Wavelength (unused: the chip is achromatic).
+        λ0: Design wavelength.
+        output_order: Not used.
 
     Returns:
-        tuple: (nulls, darks, bright)
-            - nulls: Array of 3 null outputs (complex fields)
-            - darks: Array of 6 dark outputs (complex fields)
-            - bright: Bright output (complex field)
+        Complex fields of the 4 outputs: bright and three nulls.
     """
-    # λ_ratio = λ0 / λ
-
-    # Obtained experimentally
+    # Crosstalk measured on the PHOBos bench
     Cin = np.array(
         [
             [
@@ -139,42 +133,34 @@ def get_output_fields_jit(
         dtype=np.complex128,
     )
 
-    # Override with ideal matrices for testing
-    # Cin = np.eye(4, dtype=np.complex128)
-    # Cout = np.eye(4, dtype=np.complex128)
-
     return Cout @ N2 @ R @ P2 @ N1 @ P1 @ Cin @ ψ
 
 
 @nb.njit(cache=True)
-def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
-    """Compute kernel outputs from outputs intensities.
-
-    Args:
-        darks (np.ndarray[complex]): Array of raw outputs (complex fields).
-    """
+def process_outputs_jit(out: np.ndarray[float]) -> np.ndarray[float]:
+    """No kernel for this chip: empty array."""
     return np.array([], dtype=np.float64)
 
 
 # ==============================================================================
-# N4x4_T8 class
+# N4x4_D8 class
 # ==============================================================================
 
 
 @ascii_aliases(set_points="φ", manufacturing_errors="σ", design_wavelength="λ0")
 class N4x4_D8(Chip):
-    """Kernel nuller representation for 4 telescopes.
+    """N4x4-D8 chip: a double-Bracewell nuller made of two stages of 2x2 nullers, with measured crosstalk.
+
+    Outputs: bright and three nulls; no kernel.
 
     Args:
-        φ (u.Quantity): (8,) array of applied OPDs (length units).
-        σ (u.Quantity): (8,) array of intrinsic OPD errors.
-        λ0 (u.Quantity): Reference wavelength at which matrices are defined.
-        output_order (np.ndarray[int] | None): Output ordering (6 elements)
-            defining output pairs.
-        input_attenuation (np.ndarray[float] | None): Attenuations on the
-            4 optical inputs.
-        input_opd (u.Quantity | None): Relative OPDs applied to the 4 inputs.
-        name (str): Descriptive name.
+        φ (u.Quantity): Set points of the 8 shifters (OPD, length unit).
+        σ (u.Quantity): Manufacturing errors of the 8 shifters (OPD, length unit).
+        λ0 (u.Quantity): Design wavelength, at which the shifter phases are evaluated.
+        output_order (np.ndarray[int] | None): Checked but not used (the outputs are fixed).
+        input_attenuation (np.ndarray[float] | None): Amplitude factors of the 4 inputs.
+        input_opd (u.Quantity | None): OPDs added to the 4 inputs.
+        name (str): Readable name.
     """
 
     __slots__ = (
@@ -369,20 +355,8 @@ class N4x4_D8(Chip):
         self._output_order = output_order
 
     def rebind_outputs(self, λ):
-        """Correct output ordering of the SuperKN object.
-
-        Successively obstruct two inputs and add a π/4 phase over one of the two
-        remaining inputs to determine output pairing and ordering.
-
-        Args:
-            λ (u.Quantity): Observation wavelength.
-
-        Returns:
-            None: Updates ``self.output_order`` in place.
-        """
-        # Warning not implemented
+        """Not implemented for this chip (its outputs are fixed): warns and does nothing."""
         warnings.warn("rebind_outputs is not implemented for this chip", stacklevel=2)
-        pass
 
     # Input properties --------------------------------------------------------
 
@@ -528,18 +502,13 @@ class N4x4_D8(Chip):
 
     def get_output_fields(
         self, ψ: np.ndarray[complex], λ: u.Quantity, φ: u.Quantity | None = None, σ: u.Quantity | None = None
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-        """
-        Propagate input fields through the kernel nuller.
-        Args:
-            ψ (np.ndarray[complex]): Input complex fields for the 4 channels (shape (4,)).
-            λ (u.Quantity): Wavelength for propagation.
-            φ (Optional[u.Quantity]): Override for phase shifters OPDs.
-            σ (Optional[u.Quantity]): Override for intrinsic OPD errors.
+    ) -> np.ndarray:
+        """Complex fields of the 4 outputs (bright and three nulls) for the input fields ``ψ``, shape (4,).
 
-        Returns:
-            Tuple[np.ndarray, np.ndarray, np.ndarray, float]: Output complex
-            fields (shape (4,)).
+        Args:
+            ψ: Complex amplitudes of the 4 inputs.
+            λ: Wavelength.
+            φ, σ: Set points and manufacturing errors to use instead of those of the chip.
         """
         if φ is None:
             φ_val = self.φ.to(λ.unit).value
@@ -566,13 +535,7 @@ class N4x4_D8(Chip):
         raise NotImplementedError("N4x4_D8 has no analytical output model; use get_output_fields.")
 
     def process_outputs(self, out: np.ndarray[float]) -> np.ndarray[float]:
-        """
-        Compute processed kernel outputs from raw output intensities.
-        Args:
-            out (np.ndarray[float]): Raw output intensities (shape (7,)).
-        Returns:
-            np.ndarray[float]: Processed kernel outputs (shape (4,)).
-        """
+        """No kernel for this chip: empty array."""
         return process_outputs_jit(out)
 
     # Null calibration --------------------------------------------------------

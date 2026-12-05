@@ -1,7 +1,7 @@
 """Calibration of the phase shifters of any chip by coordinate descent (thesis, chapter 2).
 
-Each shifter in turn is moved by ``+Δφ`` and ``-Δφ``; the move is kept when it lowers the metric. When no shifter
-moves, the step is multiplied by ``β`` (0.5 ≤ β < 1), from ``λ/4`` down to ``tolerance``. The default metric is the
+Each shifter in turn is moved by ``+Δφ`` and ``-Δφ``; the move is kept when it lowers the metric. After each pass
+over the shifters, the step is multiplied by ``β`` (0.5 ≤ β < 1), from ``λ/4`` down to ``tolerance``. The default metric is the
 sum of the dark outputs, which is unbiased, has the lowest variance and needs no division by the bright output
 (thesis, chapter 2). The chip is evaluated without noise and without piston, so the calibration converges to the
 best set points of the chip itself.

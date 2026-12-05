@@ -5,6 +5,7 @@ seed.
 
 ## How PHISE is developed
 
+- The model and its approximations are described in `docs/design.md`; a change of the model updates that page.
 - **No silent change of results.** The results of version 0.1.1 are frozen in `tests/reference/`. A change of a
   numerical result is accepted only with an entry `Cn` in `CHANGELOG.md` (cause, effect on the results).
 - **Tests first**, with expected values from independent sources (analytical results, publications, astropy,

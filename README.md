@@ -46,10 +46,11 @@ the [documentation](https://phise.readthedocs.io/).
 
 ## Reliability
 
-- Every numerical result is checked by an independent validation suite (analytical results, publications, astropy,
-  scipy) and by the frozen results of version 0.1.1; any change of a result is recorded in the
+- Results are checked by an independent validation suite (analytical results, publications, astropy, scipy) and
+  compared with the frozen results of version 0.1.1; any change of a result is recorded in the
   [changelog](CHANGELOG.md). Version 0.2 corrects several errors of 0.1: see
   the [migration guide](docs/migration.md).
+- The model, its approximations and the way results are checked are described in [docs/design.md](docs/design.md).
 
 ## Development notes
 

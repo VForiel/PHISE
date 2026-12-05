@@ -1,13 +1,11 @@
 """Receiver operating characteristic (ROC) curves of the test statistics."""
 
-import matplotlib.pyplot as plt
-import numpy as np
-
-plt.rcParams["image.origin"] = "lower"
 import logging
 from copy import deepcopy as copy
 
 import astropy.units as u
+import matplotlib.pyplot as plt
+import numpy as np
 from scipy import stats
 
 from ..rng import generator

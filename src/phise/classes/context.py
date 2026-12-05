@@ -1,9 +1,10 @@
 """Observation context: interferometer, target, observing conditions and the simulation of observations."""
 
 import math
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from copy import deepcopy as copy
+from io import BytesIO
 
 import astropy.constants as const
 import astropy.units as u
@@ -11,23 +12,9 @@ import matplotlib.pyplot as plt
 import numba as nb
 import numpy as np
 
-try:
-    import matplotlib.pyplot as plt
-
-    from phise.modules import utils
-except ImportError:
-    pass
-    try:
-        plt.rcParams["image.origin"] = "lower"
-    except Exception:
-        pass
-except Exception:
-    plt = None
-from io import BytesIO
-
 from .. import engine
 from ..aliases import ascii_aliases, rename_aliases
-from ..modules import phase
+from ..modules import phase, utils
 from ..modules.calibration import calibrate_gen as _calibrate_gen
 from ..modules.calibration import calibrate_obs as _calibrate_obs
 from ..modules.transmission_map import (
@@ -138,7 +125,7 @@ class Context:
     def interferometer(self, interferometer: Interferometer):
         if not isinstance(interferometer, Interferometer):
             raise TypeError("interferometer must be an Interferometer object")
-        self._interferometer = copy(interferometer)
+        self._interferometer = deepcopy(interferometer)
         self._interferometer._parent_ctx = self
 
     # Target property ---------------------------------------------------------
@@ -154,7 +141,7 @@ class Context:
     def target(self, target: Target):
         if not isinstance(target, Target):
             raise TypeError("target must be a Target object")
-        self._target = copy(target)
+        self._target = deepcopy(target)
         self._target._parent_ctx = self
 
     # Chip shortcut -----------------------------------------------------------
@@ -381,7 +368,7 @@ class Context:
 
     def copy(self) -> "Context":
         """Independent copy of this context and of all its components."""
-        return copy(self)
+        return deepcopy(self)
 
     def replace(self, **changes) -> "Context":
         """Copy of this context with some of its parameters changed.
@@ -422,8 +409,8 @@ class Context:
         (1 for a single photometric pixel).
 
         Args:
-            target_adu_fraction (float): Target fraction of pixel full-well
-                capacity, in ``(0, 1]``.
+            target_adu_fraction (float): Target fraction of the full-well capacity of the pixel, positive
+                (above 1, the exposure saturates the pixel).
             include_dark_current (bool): If ``True``, include the mean dark
                 current contribution per pixel in the electron budget.
 
@@ -431,8 +418,8 @@ class Context:
             u.Quantity: Reference exposure time in seconds.
 
         Raises:
-            ValueError: If ``target_adu_fraction`` is outside ``(0, 1]`` or
-                if the resulting electron rate is not strictly positive.
+            ValueError: If ``target_adu_fraction`` is not positive or if the resulting electron rate is not
+                strictly positive.
             TypeError: If ``target_adu_fraction`` is not numeric.
 
         Notes:
@@ -449,8 +436,7 @@ class Context:
 
         target_adu_fraction = float(target_adu_fraction)
         if target_adu_fraction <= 0.0:
-            raise ValueError("target_adu_fraction must be >= 0")
-        # Target ADU can be > 1 to allow going above camera saturation
+            raise ValueError("target_adu_fraction must be positive")
 
         # Total photon flux from all telescopes (ideal coupling: all photons
         # reach one output).
@@ -477,8 +463,6 @@ class Context:
         # Warn if exposure approaches dark saturation threshold.
         dark_sat_threshold = float(self.camera.fwc / self.camera.dc) if self.camera.dc > 0 else math.inf
         if exposure_seconds > dark_sat_threshold:
-            import warnings
-
             warnings.warn(
                 f"Exposure time {exposure_seconds:.4e}s exceeds dark saturation "
                 f"threshold ({dark_sat_threshold:.4e}s). Image will be dominated by "
@@ -514,7 +498,7 @@ class Context:
 
         # Plot UT trajectory
         for i, h in enumerate(h_range):
-            ctx = copy(self)
+            ctx = deepcopy(self)
             ctx.h = h
             for j, (x, y) in enumerate(ctx.p):
                 ax.scatter(
@@ -572,10 +556,10 @@ class Context:
             raise ValueError("ctx_h0 must have the same chip configuration as this context")
 
         # Keeping only the mid observation
-        ctx_h1 = copy(self)
+        ctx_h1 = deepcopy(self)
         ctx_h1.Δh = ctx_h1.camera.e.to(u.hour).value * u.hourangle
         if ctx_h0 is not None:
-            ctx_h0 = copy(ctx_h0)
+            ctx_h0 = deepcopy(ctx_h0)
             ctx_h0.Δh = ctx_h0.camera.e.to(u.hour).value * u.hourangle
 
         nb_raw = self.interferometer.chip.nb_raw_outputs
@@ -872,7 +856,8 @@ class Context:
                 subexposures,
             )
 
-        _ = self.camera.dark  # acquire the master dark once, before the threads share the camera
+        if not self.camera.ideal:
+            _ = self.camera.dark  # acquire the master dark once, before the threads share the camera
         if n_jobs == 1:
             for block in blocks:
                 run(block)
@@ -920,7 +905,7 @@ class Context:
         result = self.simulate(n_frames=n, hour_angles=self.get_h_range())
         return result["outputs"].transpose(1, 0, 2)
 
-    # Genetic calibration -----------------------------------------------------
+    # Trial-and-error calibration ---------------------------------------------
 
     def calibrate_gen(
         self,
@@ -930,10 +915,7 @@ class Context:
         figsize: tuple = (10, 10),
         save_as=None,
     ) -> dict:
-        """Optimize phase shifter offsets to maximize nulling performance.
-
-        .. deprecated:: 1.0
-            Use :func:`phise.modules.calibration.calibrate_gen` directly instead.
+        """Trial-and-error calibration of the shifters: :func:`phise.modules.calibration.calibrate_gen`.
 
         Args:
             β (float): Decay factor for the step size (0.5 <= β < 1).
@@ -956,10 +938,7 @@ class Context:
         figsize: tuple[int] = (30, 20),
         save_as=None,
     ):
-        """Optimize calibration via least squares sampling.
-
-        .. deprecated:: 1.0
-            Use :func:`phise.modules.calibration.calibrate_obs` directly instead.
+        """Calibration of SuperKN by obstruction of the inputs: :func:`phise.modules.calibration.calibrate_obs`.
 
         Args:
             n (int): Number of sampling points for least squares.

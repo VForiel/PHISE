@@ -12,12 +12,6 @@ import matplotlib.pyplot as plt
 import numba as nb
 import numpy as np
 
-try:
-    plt.rcParams["image.origin"] = "lower"
-except Exception:
-    # Some mocked matplotlib backends or minimal stubs may not accept assignments
-    pass
-
 
 @nb.njit(cache=True)
 def get_maps_jit(N: int, fov: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -87,7 +81,7 @@ def plot_uv_map(N: int = 101, fov: u.Quantity = 10 * u.mas):
         (θ.value, f"Position angle ({θ.unit})"),
     ]
     for ax, (image, title) in zip(axs.flat, maps, strict=True):
-        im = ax.imshow(image, extent=extent, cmap="viridis")
+        im = ax.imshow(image, origin="lower", extent=extent, cmap="viridis")
         ax.set_title(title)
         ax.set_xlabel(f"East offset ({fov.unit})")
         ax.set_ylabel(f"North offset ({fov.unit})")

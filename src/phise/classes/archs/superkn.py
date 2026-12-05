@@ -1,3 +1,4 @@
+from io import BytesIO
 from typing import Any
 
 import astropy.units as u
@@ -5,12 +6,6 @@ import matplotlib.pyplot as plt
 import numba as nb
 import numpy as np
 import scipy.optimize
-
-try:
-    plt.rcParams["image.origin"] = "lower"
-except Exception:
-    pass
-from io import BytesIO
 
 from ...aliases import ascii_aliases
 from ...modules import phase

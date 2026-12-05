@@ -398,6 +398,7 @@ def plot_transmission_maps(
         else:
             im = axs[0, i].imshow(
                 raw_out_maps[i],
+                origin="lower",
                 aspect="equal",
                 cmap="hot" if not grad else "gray",
                 extent=extent,
@@ -415,6 +416,7 @@ def plot_transmission_maps(
         else:
             im = axs[1, i].imshow(
                 processed_out_maps[i],
+                origin="lower",
                 aspect="equal",
                 cmap="bwr" if not grad else "gray",
                 extent=extent,
@@ -563,7 +565,7 @@ def plot_analytical_transmission_maps(
         col = i % 5
         ax = axs[row, col]
 
-        im = ax.imshow(maps[i], aspect="equal", cmap=cmaps[i], extent=extent)
+        im = ax.imshow(maps[i], origin="lower", aspect="equal", cmap=cmaps[i], extent=extent)
         ax.set_title(labels[i])
         plt.colorbar(im, ax=ax)
         ax.set_xlabel(r"$\theta_x$" + f" ({fov.unit})")

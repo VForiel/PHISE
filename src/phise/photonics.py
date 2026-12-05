@@ -427,7 +427,8 @@ def n4x4_t8(
     """4x4 MMI kernel nuller with 4 input phase shifters and the crosstalk measured on the PHOBos bench.
 
     ``E_out = C_out · M · P · C_in · E_in`` (thesis, chapter 2). As in version 0.1, the shifter phases are evaluated
-    at the design wavelength (no chromatic response) and the kernel is the difference of outputs 3 and 4.
+    at the design wavelength (no chromatic response). Outputs: bright, two dark outputs in phase quadrature and the
+    double-Bracewell null; the kernel is the difference of the two quadrature outputs, ``K = I_D1 - I_D2``.
     """
     guides = (0, 1, 2, 3)
     layers = _input_conditioning(4, input_attenuation, input_opd) + [
@@ -436,7 +437,8 @@ def n4x4_t8(
         [Combiner(MMI_4X4, guides)],
         [Combiner(crosstalk_out, guides)],
     ]
-    return PhotonicChip(4, layers, λ0, φ, σ, [[0, 0, 1, -1]], kernel_labels=["Kernel"], name=name)
+    labels = ["Bright", "Dark 1", "Dark 2", "Null"]
+    return PhotonicChip(4, layers, λ0, φ, σ, [[0, 1, -1, 0]], labels, ["Kernel"], name)
 
 
 def n4x4_t8_ideal(

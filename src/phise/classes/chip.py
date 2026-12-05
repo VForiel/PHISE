@@ -20,10 +20,9 @@ class Chip:
     def get_output_fields(
         self, ψ: np.ndarray, λ: u.Quantity, φ: u.Quantity | None = None, σ: u.Quantity | None = None
     ) -> np.ndarray:
-        """Propagate input fields through the kernel nuller.
+        """Complex fields of the outputs for the input fields ``ψ`` at the wavelength ``λ``.
 
-        Signature: (ψ, λ, φ=None, σ=None) -> (raw output fields, processed output fields, output field gradients, null depth).
-        Must be overridden in each subclass.
+        ``φ`` and ``σ`` replace the set points and manufacturing errors of the chip. Implemented by each chip.
         """
         raise NotImplementedError  # implemented in subclasses
 

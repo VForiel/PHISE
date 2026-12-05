@@ -1,3 +1,8 @@
+"""N4x4-T8 chip of version 0.1: a 4x4 MMI kernel nuller with input phase shifters and measured crosstalk."""
+
+import logging
+import warnings
+from io import BytesIO
 from typing import Any
 
 import astropy.units as u
@@ -5,16 +10,9 @@ import matplotlib.pyplot as plt
 import numba as nb
 import numpy as np
 
-try:
-    plt.rcParams["image.origin"] = "lower"
-except Exception:
-    pass
-import logging
-import warnings
-from io import BytesIO
-
 from ...aliases import ascii_aliases
 from ...modules import mmi
+from ...photonics import CROSSTALK_IN_T8, CROSSTALK_OUT_T8
 from ..chip import Chip
 
 logger = logging.getLogger(__name__)
@@ -35,129 +33,41 @@ def get_output_fields_jit(
     output_order: np.ndarray[int],
     Cin: np.ndarray[complex] = None,
     Cout: np.ndarray[complex] = None,
-) -> tuple[np.ndarray[float], np.ndarray[float], np.ndarray[float], float]:
-    """Simulate a 4-telescope Kernel Nuller propagation (numeric approach).
+) -> np.ndarray[complex]:
+    """Output fields of the chip, ``E_out = C_out · M · P · C_in · E_in`` (thesis, chapter 2).
 
-    Note: Does not account for input attenuation and OPD.
+    ``P`` holds the four input phase shifters, evaluated at the design wavelength ``λ0`` (no chromatic response, as
+    in version 0.1), and ``M`` is the ideal 4x4 MMI. Input attenuation and OPD are applied by the caller.
 
     Args:
-        ψ (np.ndarray[complex]): Array of 4 input complex amplitudes.
-        φ (np.ndarray[float]): Array of 14 injected OPDs (wavelength units).
-        σ (np.ndarray[float]): Array of 14 intrinsic OPD errors (wavelength units).
-        λ (float): Wavelength of the light.
-        λ0 (float): Reference wavelength (wavelength units).
-        output_order (np.ndarray[int]): Order of the outputs.
+        ψ: Complex amplitudes of the 4 inputs.
+        φ: Set points of the 4 shifters (OPD, same unit as ``λ0``).
+        σ: Manufacturing errors of the 4 shifters (OPD, same unit as ``λ0``).
+        λ: Wavelength (unused: the chip is achromatic).
+        λ0: Design wavelength.
+        output_order: Not used (the outputs of the MMI are fixed).
+        Cin, Cout: Input and output crosstalk matrices; the ones measured on the PHOBos bench by default.
 
     Returns:
-        tuple: (nulls, darks, bright)
-            - nulls: Array of 3 null outputs (complex fields)
-            - darks: Array of 6 dark outputs (complex fields)
-            - bright: Bright output (complex field)
+        Complex fields of the 4 outputs: bright, dark 1, dark 2, null (double Bracewell).
     """
-    # λ_ratio = λ0 / λ
-
-    # Obtained experimentally
-    Cin_default = np.array(
-        [
-            [
-                0.993235600471687 + 0.009237092175691658j,
-                -0.021264580807434843 + 0.03769657190120298j,
-                -0.0051583647234613155 + -0.0042329905582810185j,
-                0.017463492523078383 + -0.004980876913586356j,
-            ],
-            [
-                -0.0346680758683959 + -0.018530357766726683j,
-                0.9889093932007929 + -0.061123465436237485j,
-                0.026738344890038627 + -0.0014393856537241413j,
-                0.004404623948204579 + 0.019764651573309613j,
-            ],
-            [
-                -0.028412984445477973 + 0.019923133158339813j,
-                0.03070602561442529 + -0.012119194765006948j,
-                1.0579343864170707 + -0.011527258095511929j,
-                0.039989544678528464 + 0.007601157088749202j,
-            ],
-            [
-                0.018285951246696873 + -0.019141658304574972j,
-                -0.009439220467160905 + -0.012771119165619722j,
-                0.03584699301231649 + -0.016710419975799848j,
-                1.0238623657867116 + -0.024683838470046862j,
-            ],
-        ],
-        dtype=np.complex128,
-    )
-
-    M = np.array(
-        [
-            [0.5 + 0j, 0.5 + 0j, 0.5 + 0j, 0.5 + 0j],
-            [0.5 + 0j, 0 + -0.5j, 0 + 0.5j, -0.5 + 0j],
-            [0.5 + 0j, 0 + 0.5j, 0 + -0.5j, -0.5 + 0j],
-            [0.5 + 0j, -0.5 + 0j, -0.5 + 0j, 0.5 + 0j],
-        ],
-        dtype=np.complex128,
-    )
-
-    P = np.array(
-        [
-            [np.exp(1j * (φ[0] + σ[0]) / λ0 * 2 * np.pi), 0, 0, 0],
-            [0, np.exp(1j * (φ[1] + σ[1]) / λ0 * 2 * np.pi), 0, 0],
-            [0, 0, np.exp(1j * (φ[2] + σ[2]) / λ0 * 2 * np.pi), 0],
-            [0, 0, 0, np.exp(1j * (φ[3] + σ[3]) / λ0 * 2 * np.pi)],
-        ],
-        dtype=np.complex128,
-    )
-
-    Cout_default = np.array(
-        [
-            [
-                0.9730778790933375 + -0.056722375163116436j,
-                -0.028797392063705185 + -0.01948778967495159j,
-                -0.002666088781798851 + -0.003540266278734302j,
-                -0.024288111942176616 + -0.005162868250002706j,
-            ],
-            [
-                -0.021892304669666688 + 0.021443098378544353j,
-                0.9767787260134642 + -0.01383016643950051j,
-                0.015854522865303682 + 0.007823830803290452j,
-                0.0013032043159456922 + -0.03342304110006464j,
-            ],
-            [
-                0.0014192768381037528 + -0.013512061286457603j,
-                0.01313567563123009 + -0.0202219623179085j,
-                0.9582292019742786 + -0.03906121603845227j,
-                0.0228181198166124 + -0.0424606000937866j,
-            ],
-            [
-                -0.03282391798177125 + 0.004483601864926152j,
-                -0.009184126593575653 + -0.015909090105478144j,
-                0.02563732784075978 + 0.009597828972331662j,
-                0.9967355720799685 + -0.041485655747843714j,
-            ],
-        ],
-        dtype=np.complex128,
-    )
-
-    # Override with ideal matrices for testing
-    # Cin = np.eye(4, dtype=np.complex128)
-    # Cout = np.eye(4, dtype=np.complex128)
-
+    M = mmi.IDEAL_MMI_4X4
+    P = np.diag(np.exp(1j * (φ + σ) / λ0 * 2 * np.pi))
     if Cin is None:
-        Cin = Cin_default
+        Cin = CROSSTALK_IN_T8
     if Cout is None:
-        Cout = Cout_default
-
+        Cout = CROSSTALK_OUT_T8
     return Cout @ M @ P @ Cin @ ψ
 
 
 @nb.njit(cache=True)
-def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
-    """Compute kernel outputs from outputs intensities.
+def process_outputs_jit(out: np.ndarray[float]) -> np.ndarray[float]:
+    """Kernel from the output intensities (bright, dark 1, dark 2, null): ``K = I_D1 - I_D2``.
 
-    Args:
-        darks (np.ndarray[complex]): Array of raw outputs (complex fields).
+    The two dark outputs are conjugate recombinations in phase quadrature: they receive the same second-order
+    stellar leakage, which cancels in their difference (Martinache & Ireland 2018).
     """
-    k = out[2] - out[3]
-    return np.array([k], dtype=np.float64)
+    return np.array([out[1] - out[2]], dtype=np.float64)
 
 
 # ==============================================================================
@@ -167,18 +77,22 @@ def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
 
 @ascii_aliases(set_points="φ", manufacturing_errors="σ", design_wavelength="λ0")
 class N4x4_T8(Chip):
-    """Kernel nuller representation for 4 telescopes.
+    """N4x4-T8 chip: a 4x4 MMI kernel nuller with four input phase shifters and measured crosstalk.
+
+    ``E_out = C_out · M · P(φ + σ) · C_in · E_in``. Outputs: bright, two dark outputs in phase quadrature and the
+    double-Bracewell null; one kernel, ``K = I_D1 - I_D2``.
 
     Args:
-        φ (u.Quantity): (4,) array of applied OPDs (length units).
-        σ (u.Quantity): (4,) array of intrinsic OPD errors.
-        λ0 (u.Quantity): Reference wavelength at which matrices are defined.
-        output_order (np.ndarray[int] | None): Output ordering (6 elements)
-            defining output pairs.
-        input_attenuation (np.ndarray[float] | None): Attenuations on the
-            4 optical inputs.
-        input_opd (u.Quantity | None): Relative OPDs applied to the 4 inputs.
-        name (str): Descriptive name.
+        φ (u.Quantity): Set points of the 4 shifters (OPD, length unit).
+        σ (u.Quantity): Manufacturing errors of the 4 shifters (OPD, length unit).
+        λ0 (u.Quantity): Design wavelength, at which the shifter phases are evaluated.
+        output_order (np.ndarray[int] | None): Cyclic permutation of ``[0, 1, 2, 3]``. Checked but not used: the
+            outputs of the MMI are fixed (kept for the interface shared with SuperKN).
+        input_attenuation (np.ndarray[float] | None): Amplitude factors of the 4 inputs.
+        input_opd (u.Quantity | None): OPDs added to the 4 inputs.
+        name (str): Readable name.
+        Cin, Cout (np.ndarray | None): Input and output crosstalk matrices (4, 4); ``None`` for the ones measured on
+            the PHOBos bench (``photonics.CROSSTALK_IN_T8`` and ``CROSSTALK_OUT_T8``).
     """
 
     __slots__ = (
@@ -379,20 +293,8 @@ class N4x4_T8(Chip):
         self._output_order = output_order
 
     def rebind_outputs(self, λ):
-        """Correct output ordering of the SuperKN object.
-
-        Successively obstruct two inputs and add a π/4 phase over one of the two
-        remaining inputs to determine output pairing and ordering.
-
-        Args:
-            λ (u.Quantity): Observation wavelength.
-
-        Returns:
-            None: Updates ``self.output_order`` in place.
-        """
-        # Warning not implemented
+        """Not implemented for this chip (its outputs are fixed): warns and does nothing."""
         warnings.warn("rebind_outputs is not implemented for this chip", stacklevel=2)
-        pass
 
     # Input properties --------------------------------------------------------
 
@@ -425,7 +327,7 @@ class N4x4_T8(Chip):
 
     @property
     def Cin(self):
-        """Input crosstalk matrix, or ``None`` for the measured default."""
+        """Input crosstalk matrix, or ``None`` for the one measured on the PHOBos bench."""
         return self._Cin
 
     @Cin.setter
@@ -438,7 +340,7 @@ class N4x4_T8(Chip):
 
     @property
     def Cout(self):
-        """Output crosstalk matrix, or ``None`` for the measured default."""
+        """Output crosstalk matrix, or ``None`` for the one measured on the PHOBos bench."""
         return self._Cout
 
     @Cout.setter
@@ -564,18 +466,13 @@ class N4x4_T8(Chip):
 
     def get_output_fields(
         self, ψ: np.ndarray[complex], λ: u.Quantity, φ: u.Quantity | None = None, σ: u.Quantity | None = None
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-        """
-        Propagate input fields through the kernel nuller.
-        Args:
-            ψ (np.ndarray[complex]): Input complex fields for the 4 channels (shape (4,)).
-            λ (u.Quantity): Wavelength for propagation.
-            φ (Optional[u.Quantity]): Override for phase shifters OPDs.
-            σ (Optional[u.Quantity]): Override for intrinsic OPD errors.
+    ) -> np.ndarray:
+        """Complex fields of the 4 outputs (bright, dark 1, dark 2, null) for the input fields ``ψ``, shape (4,).
 
-        Returns:
-            Tuple[np.ndarray, np.ndarray, np.ndarray, float]: Output complex
-            fields (shape (4,)).
+        Args:
+            ψ: Complex amplitudes of the 4 inputs.
+            λ: Wavelength.
+            φ, σ: Set points and manufacturing errors to use instead of those of the chip.
         """
         if φ is None:
             φ_val = self.φ.to(λ.unit).value
@@ -613,13 +510,7 @@ class N4x4_T8(Chip):
         return mmi.ideal_mmi_4x4_outputs(ψ)
 
     def process_outputs(self, out: np.ndarray[float]) -> np.ndarray[float]:
-        """
-        Compute processed kernel outputs from raw output intensities.
-        Args:
-            out (np.ndarray[float]): Raw output intensities (shape (7,)).
-        Returns:
-            np.ndarray[float]: Processed kernel outputs (shape (4,)).
-        """
+        """Kernel ``I_D1 - I_D2`` from the output intensities (bright, dark 1, dark 2, null), shape (1,)."""
         return process_outputs_jit(out)
 
     # Plotting ----------------------------------------------------------------
@@ -730,6 +621,7 @@ class N4x4_T8(Chip):
         hooke_jeeves_metric=None,
         β: float = 0.5,
     ):
+        """Calibrate the shifters on simulated observations of the parent context (see ``_calibrate_hooke_jeeves``)."""
         if method.lower() == "hooke&jeeves":
             return self._calibrate_hooke_jeeves(
                 verbose=verbose, plot=plot, input_fields=input_fields, metric=hooke_jeeves_metric, β=β
@@ -746,11 +638,19 @@ class N4x4_T8(Chip):
         input_fields: np.ndarray = None,
         metric=None,
     ) -> dict:
-        """
-        Optimize phase shifter offsets using the analytical model to maximize nulling performance.
-        Mimics null_calibration_gen but uses predict_output and scipy.optimize.
-        Default metric: Null-Depth = sum(null outputs)
-        Outputs are assumed to be: 0=Bright, 1,2,3=Nulls (Standard Arch6)
+        """Set the shifters that minimise ``metric`` of the observed outputs, one shifter at a time.
+
+        Each shifter is tried at ±Δφ around its value and moved to the best of the three positions; after each pass
+        over the four shifters the step is multiplied by ``β``, from λ/4 down to ``ε``. These are the exploratory
+        moves of the Hooke & Jeeves pattern search, without its pattern moves. The default metric is the sum of the
+        three dark outputs, values below 1 counted as 1. ``input_fields`` is not used.
+
+        The context is changed: its hour-angle span is reduced to one exposure and the shifters keep the values
+        found.
+
+        Returns:
+            dict: ``metric`` and ``depths`` (dark outputs over the bright one) at each step, ``shifters`` (phases in
+            radians) and ``figure`` (``None`` unless ``plot``).
         """
 
         ctx = self.parent_interferometer.parent_ctx
@@ -759,11 +659,7 @@ class N4x4_T8(Chip):
         if metric is None:
 
             def metric(outs):
-                outs[outs <= 1] = 1  # Avoid log(0) issues
-                return np.sum(outs[1:4])
-
-        if input_fields is None:
-            input_fields = np.ones(4, dtype=complex)
+                return np.sum(np.maximum(outs[1:4], 1))  # no zero on the logarithmic plot
 
         if ε is None:
             ε = 1e-6 * ctx.interferometer.λ.unit
@@ -785,7 +681,7 @@ class N4x4_T8(Chip):
             for i in range(4):
                 log = ""
 
-                # Getting observation with different phase shifts
+                # Observations with the shifter moved by +Δφ, -Δφ and back to its value
                 ctx.interferometer.chip.φ[i] += Δφ
                 ctx.interferometer.chip.φ = ctx.interferometer.chip.φ % ctx.interferometer.λ
                 outs_pos = ctx.observe()

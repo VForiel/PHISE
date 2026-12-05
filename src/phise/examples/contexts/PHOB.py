@@ -3,23 +3,18 @@
 import astropy.units as u
 import numpy as np
 
-# ==============================================================================
-# Photoniccs Lab Context
-# ==============================================================================
-
 
 def get(seed: int = 0):
-    """Get a context representing the photonics lab for analysis.
+    """Context of the PHOBos bench: a laser injected into the four inputs of the N4x4-T8 chip.
 
-    Uses:
-        - 4 telescopes of LIFE
-        - First generation active kernel nuller
-        - Vega as target star and a hypothetical 2 mas, 1e-6 contrast companion
+    The inputs are four holes of 650 µm, 1.3 mm apart on a line, seen as telescopes; the laser is on axis and has
+    no companion. The camera is the C-RED 3 in high-gain mode at 600 frames per second. ``seed`` draws the
+    manufacturing errors ``σ`` of the shifters, uniform over one wavelength; the noise of the observations is not
+    seeded (set ``ctx.seed`` for reproducible observations).
     """
 
     import phise
 
-    # LIFE range: 4 to 18 μm
     λ = 1.55 * u.um  # Central wavelength
 
     ctx = phise.Context(

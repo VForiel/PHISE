@@ -73,7 +73,8 @@ class Interferometer:
 
     def __str__(self) -> str:
         res = f'Interferometer "{self.name}"\n'
-        res += f"  Latitude: {self.l:.2g}\n"
+        latitude = "none (space array)" if self.l is None else f"{self.l:.2g}"
+        res += f"  Latitude: {latitude}\n"
         res += f"  Central wavelength: {self.λ:.2g}\n"
         res += f"  Bandwidth: {self.Δλ:.2g}\n"
         res += f"  Field of view: {self.fov:.2g}\n"

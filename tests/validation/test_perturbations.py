@@ -40,7 +40,7 @@ def test_psd_piston_has_the_variance_of_its_spectrum():
     x = process.sample(n, 50, RNG)
     f = np.fft.rfftfreq(n, dt)[1:]
     expected = np.sum(psd(f)) * (f[1] - f[0])
-    assert x.var() == pytest.approx(expected, rel=0.03)
+    assert x.var() == pytest.approx(expected, rel=0.03, abs=0)  # variances of order 1e-17 m²
 
 
 def test_user_series_are_used_as_given():

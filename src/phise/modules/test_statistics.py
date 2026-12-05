@@ -7,14 +7,11 @@ between two data distributions.
 
 from __future__ import annotations
 
-import matplotlib.pyplot as plt
-import numpy as np
-
-plt.rcParams["image.origin"] = "lower"
 import logging
 from copy import deepcopy as copy
 
 import astropy.units as u
+import numpy as np
 from scipy import stats
 
 from ..rng import generator

@@ -2,6 +2,7 @@ import astropy.units as u
 import numpy as np
 import pytest
 
+import phise
 from phise.classes.camera import Camera
 from phise.classes.chip import Chip
 from phise.classes.companion import Companion
@@ -25,103 +26,6 @@ def test_companion_valid_and_invalid():
 
     with pytest.raises(ValueError):
         Companion(c=-0.1, ρ=5 * u.mas, θ=0.2 * u.rad)
-
-
-@pytest.mark.xfail(reason="written for an unreleased camera API (uhdr, sigma_x); HDR is not implemented", strict=True)
-def test_camera_properties_and_get_flux():
-    """Test Camera property setters and get_flux behavior.
-
-    Ensures exposure time and ideal flag behave as expected, that
-    invalid assignments raise TypeError, and that get_flux returns the
-    historical 1-pixel result when the detector resolution stays at 1.
-    """
-    cam = Camera(e=2 * u.s, ideal=True, name="C1", resolution=1)
-    assert cam.e == 2 * u.s
-    assert cam.ideal is True
-    assert cam.resolution == 1
-    assert cam.uhdr is False
-
-    # invalid types
-    with pytest.raises(TypeError):
-        cam.ideal = "yes"
-
-    with pytest.raises(TypeError):
-        cam.name = 123
-
-    with pytest.raises(TypeError):
-        cam.resolution = 1.5
-
-    with pytest.raises(ValueError):
-        cam.resolution = 0
-
-    with pytest.raises(TypeError):
-        cam.uhdr = "yes"
-
-    # ideal acquisition deterministic
-    np.random.seed(0)
-    ψ = np.array([1.0 + 0j, 1.0 + 0j])
-    det = cam.get_flux(ψ)
-    assert isinstance(det, int)
-    assert det == 4
-
-
-@pytest.mark.xfail(reason="written for an unreleased camera API (uhdr, sigma_x); HDR is not implemented", strict=True)
-def test_camera_spatial_mode_clips_without_uhdr():
-    """Test that the spatial camera mode still returns a scalar count.
-
-    The result is intentionally clipped by the detector saturation level,
-    so it must stay below the true unsaturated flux.
-    """
-
-    cam = Camera(
-        e=1 * u.s,
-        ideal=True,
-        dc=150.0,
-        fwc=16383.0,
-        resolution=11,
-        sigma_x=1.0,
-        sigma_y=2.0,
-        x0=0.0,
-        y0=0.0,
-        theta=np.deg2rad(30.0),
-        uhdr=False,
-    )
-    psi = np.array([1200.0 + 0j])
-    detected = cam.get_flux(psi)
-    expected_flux = float(np.sum(np.abs(psi) ** 2) * cam.e.to_value(u.s) * cam.qe)
-
-    assert isinstance(detected, int)
-    assert 0 <= detected < expected_flux
-
-
-@pytest.mark.xfail(reason="written for an unreleased camera API (uhdr, sigma_x); HDR is not implemented", strict=True)
-def test_camera_uhdr_recovers_saturated_flux():
-    """Test that UHDR mode recovers the total flux after saturation.
-
-    The detector image is clipped, but the fitted Gaussian should estimate
-    the underlying flux instead of returning the saturated pixel sum.
-    """
-
-    cam = Camera(
-        e=1 * u.s,
-        ideal=True,
-        dc=150.0,
-        fwc=16383.0,
-        resolution=11,
-        sigma_x=1.0,
-        sigma_y=2.0,
-        x0=0.0,
-        y0=0.0,
-        theta=np.deg2rad(30.0),
-        uhdr=True,
-    )
-    psi = np.array([1200.0 + 0j])
-    detected = cam.get_flux(psi)
-    expected_flux = float(np.sum(np.abs(psi) ** 2) * cam.e.to_value(u.s) * cam.qe)
-
-    assert isinstance(detected, int)
-    assert detected > cam.fwc
-    assert abs(detected - expected_flux) / expected_flux < 1e-2
 
 
 def test_telescope_area_and_position_validations():
@@ -170,3 +74,10 @@ def test_interferometer_basic_setters_and_errors():
 
     with pytest.raises(ValueError):
         intr.Δλ = -1 * u.nm
+
+
+def test_space_array_can_be_printed():
+    ctx = phise.examples.contexts.get_LIFE()
+    assert ctx.interferometer.l is None
+    assert "Latitude: none (space array)" in str(ctx.interferometer)
+    assert str(ctx)

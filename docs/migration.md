@@ -15,6 +15,7 @@ changelog of the repository (`CHANGELOG.md`, identifiers `Cn`).
 | The LIFE preset observes at 4 µm and turns in space | `get_LIFE(λ=1.55 * u.um)` for the former wavelength |
 | The polychromatic mode detects the band once | Nothing |
 | Presets draw their manufacturing errors from a seed | `get_VLTI(seed=…)` to change them |
+| The kernel of `N4x4_T8` and `N4x4_T8_Ideal` is `I_D1 - I_D2` (it was `I_D2 - I_N`, not a kernel) | Nothing: raw outputs are unchanged |
 
 ```python
 import astropy.units as u
