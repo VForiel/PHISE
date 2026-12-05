@@ -24,10 +24,9 @@ def test_combiner_applies_its_matrix_to_its_guides():
 
 def test_phase_shifters_delay_their_guides():
     chip = ph.PhotonicChip(n_inputs=2, layers=[[ph.PhaseShifters(guides=(0, 1))]], λ0=Λ)
-    φ = np.array([100.0, 400.0]) * u.nm
-    σ = np.array([10.0, 0.0]) * u.nm
+    φ = np.array([110.0, 400.0]) * u.nm
     expected = np.diag(np.exp(2j * np.pi * np.array([110.0, 400.0]) / 1600.0))
-    np.testing.assert_allclose(chip.matrix(1.6 * u.um, φ=φ, σ=σ), expected, atol=1e-15)
+    np.testing.assert_allclose(chip.matrix(1.6 * u.um, φ=φ), expected, atol=1e-15)
     assert chip.n_shifters == 2
 
 
@@ -58,14 +57,21 @@ def test_amplifying_matrices_are_reported():
 
 @pytest.mark.parametrize("λ", [Λ, 1.62 * u.um])
 def test_superkn_preset_matches_the_superkn_class(λ):
+    """Without crosstalk, the preset is the class of version 0.1; errors σ on the input shifters of the class are a
+    static cophasing error of the inputs."""
     rng = np.random.default_rng(2)
-    φ, σ = rng.uniform(0, 1550, 14) * u.nm, rng.normal(0, 20, 14) * u.nm
+    φ = rng.uniform(0, 1550, 14) * u.nm
+    σ = np.zeros(14) * u.nm
+    σ[:4] = rng.normal(0, 20, 4) * u.nm
     attenuation, opd = np.array([1.0, 0.9, 0.95, 0.8]), np.array([0.0, 12.0, -30.0, 5.0]) * u.nm
     order = [0, 2, 1, 3, 4, 6, 5]
     legacy = phise.SuperKN(φ=φ, σ=σ, λ0=Λ, output_order=order, input_attenuation=attenuation, input_opd=opd)
-    chip = ph.superkn(φ=φ, σ=σ, λ0=Λ, output_order=order, input_attenuation=attenuation, input_opd=opd)
+    chip = ph.superkn(φ=φ, λ0=Λ, output_order=order, input_attenuation=attenuation, input_opd=opd)
+    cophasing = np.exp(2j * np.pi * σ[:4].to_value(u.m) / λ.to_value(u.m))
     for ψ in rng.normal(size=(5, 4)) + 1j * rng.normal(size=(5, 4)):
-        np.testing.assert_allclose(chip.get_output_fields(ψ, λ), legacy.get_output_fields(ψ=ψ, λ=λ), atol=1e-13)
+        np.testing.assert_allclose(
+            chip.get_output_fields(ψ * cophasing, λ), legacy.get_output_fields(ψ=ψ, λ=λ), atol=1e-13
+        )
     out = rng.uniform(0, 1, 7)
     np.testing.assert_allclose(chip.process_outputs(out), legacy.process_outputs(out))
 
@@ -74,8 +80,8 @@ def test_superkn_preset_matches_the_superkn_class(λ):
 @pytest.mark.parametrize("λ", [Λ, 1.62 * u.um])
 def test_n4x4_presets_match_their_classes(cls, preset, λ):
     rng = np.random.default_rng(3)
-    φ, σ = rng.uniform(0, 1550, 4) * u.nm, rng.normal(0, 20, 4) * u.nm
-    legacy, chip = cls(φ=φ, σ=σ, λ0=Λ), preset(φ=φ, σ=σ, λ0=Λ)
+    φ = rng.uniform(0, 1550, 4) * u.nm
+    legacy, chip = cls(φ=φ, σ=np.zeros(4) * u.nm, λ0=Λ), preset(φ=φ, λ0=Λ)
     for ψ in rng.normal(size=(5, 4)) + 1j * rng.normal(size=(5, 4)):
         np.testing.assert_allclose(chip.get_output_fields(ψ, λ), legacy.get_output_fields(ψ=ψ, λ=λ), atol=1e-13)
     out = rng.uniform(0, 1, 4)
@@ -84,8 +90,11 @@ def test_n4x4_presets_match_their_classes(cls, preset, λ):
 
 def test_presets_work_in_a_context():
     ctx = phise.examples.contexts.get_VLTI()
+    ctx.interferometer.ξ = None
+    λ0 = ctx.chip.λ0
+    ctx.chip = phise.SuperKN(φ=np.zeros(14) * u.nm, σ=np.zeros(14) * u.nm, λ0=λ0)
     legacy = ctx.observe(upstream_pistons=np.zeros(4) * u.nm, rng=np.random.default_rng(0))
-    ctx.chip = ph.superkn(φ=ctx.chip.φ, σ=ctx.chip.σ, λ0=ctx.chip.λ0)
+    ctx.chip = ph.superkn(λ0=λ0)
     generic = ctx.observe(upstream_pistons=np.zeros(4) * u.nm, rng=np.random.default_rng(0))
     np.testing.assert_allclose(generic, legacy, rtol=1e-9)
 

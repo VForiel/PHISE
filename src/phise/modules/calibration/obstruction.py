@@ -45,7 +45,15 @@ def calibrate_obs(
 
     chip = ctx.interferometer.chip
 
-    if chip.__class__.__name__ != "SuperKN":
+    # The SuperKN class of version 0.1, or a generic chip with the same layout (photonics.superkn) and an input
+    # attenuation to mask the inputs.
+    superkn_layout = (
+        getattr(chip, "nb_inputs", None) == 4
+        and getattr(chip, "n_shifters", None) == 14
+        and getattr(chip, "nb_raw_outputs", None) == 7
+        and hasattr(chip, "input_attenuation")
+    )
+    if chip.__class__.__name__ != "SuperKN" and not superkn_layout:
         raise NotImplementedError(
             "Obstruction calibration is specifically implemented for the SuperKN architecture and its precise optical layout."
         )

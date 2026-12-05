@@ -7,6 +7,9 @@ n_telescopes, rng)`` returns an array in metres of shape ``(n_frames, n_telescop
 - :class:`AR1Piston`: first-order autoregressive process, exponential autocorrelation;
 - :class:`PSDPiston`: Gaussian process with a given power spectral density (spectral synthesis);
 - :class:`SeriesPiston`: measured or externally simulated series, used as given.
+
+The static cophasing error of the system (``Interferometer.ξ``) is added to every frame; it can be drawn
+with :func:`draw_cophasing_error`.
 """
 
 from __future__ import annotations
@@ -17,6 +20,18 @@ import astropy.units as u
 import numpy as np
 
 from .units import quantity, to_value
+
+
+def draw_cophasing_error(rms: u.Quantity, n_telescopes: int, seed=None) -> u.Quantity:
+    """Static cophasing error of ``n_telescopes`` telescopes: centred Gaussian draws of RMS ``rms``, in nm.
+
+    Args:
+        rms: RMS optical path (e.g. ``10 * u.nm``).
+        n_telescopes: Number of telescopes.
+        seed: Seed or generator.
+    """
+    σ = to_value(quantity(rms, u.m, "rms", nonnegative=True), u.nm)
+    return np.random.default_rng(seed).normal(0, σ, n_telescopes) * u.nm
 
 
 class WhitePiston:

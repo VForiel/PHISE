@@ -31,7 +31,7 @@ def test_saved_networks_are_loaded_identically(tmp_path):
 
 @pytest.mark.slow
 def test_learned_calibration_restores_the_null():
-    """Trained on chips with random input errors, the network predicts the relative phases to compensate."""
+    """Trained on random cophasing errors, the network predicts the relative phases to compensate."""
     rng = np.random.default_rng(3)
     chip = photonics.mmi_kernel_nuller(λ0=Λ)
     features, targets = ml.calibration_dataset(chip, Λ, n=4000, error_rms=40 * u.nm, rng=rng)
@@ -40,10 +40,11 @@ def test_learned_calibration_restores_the_null():
 
     depths_before, depths_after = [], []
     for _ in range(100):
-        test_chip = photonics.mmi_kernel_nuller(σ=rng.normal(0, 40, 4) * u.nm, λ0=Λ)
-        depths_before.append(ml.null_depth(test_chip, Λ))
-        test_chip.φ = ml.predict_calibration(params, test_chip, Λ, scale=40 * u.nm)
-        depths_after.append(ml.null_depth(test_chip, Λ))
+        test_chip = photonics.mmi_kernel_nuller(λ0=Λ)
+        ξ = rng.normal(0, 40, 4) * u.nm
+        depths_before.append(ml.null_depth(test_chip, Λ, ξ))
+        test_chip.φ = ml.predict_calibration(params, test_chip, Λ, scale=40 * u.nm, ξ=ξ)
+        depths_after.append(ml.null_depth(test_chip, Λ, ξ))
     assert np.median(depths_after) < 0.1 * np.median(depths_before)
 
 

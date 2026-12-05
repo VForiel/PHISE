@@ -56,3 +56,21 @@ def _alias_property(greek: str) -> property:
         setattr(self, greek, value)
 
     return property(get, set, doc=f"ASCII alias of ``{greek}``.")
+
+
+def keyword_aliases(**aliases: str):
+    """Function decorator: keyword arguments given under an alias (alias=greek) are passed under their Greek name.
+
+    The function counterpart of :func:`ascii_aliases`, for the presets of :mod:`phise.photonics`. The table is kept
+    in the attribute ``ASCII_ALIASES`` of the decorated function.
+    """
+
+    def decorate(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            return func(*args, **rename_aliases(kwargs, aliases))
+
+        wrapper.ASCII_ALIASES = dict(aliases)  # type: ignore[attr-defined]
+        return wrapper
+
+    return decorate

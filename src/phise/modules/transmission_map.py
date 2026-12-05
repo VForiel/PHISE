@@ -288,12 +288,14 @@ def get_transmission_maps(ctx: Context, N: int) -> tuple:
         Transmission maps for each processed (kernel) output.
     """
 
-    # Each pixel is a point source of unit total flux, spread equally over the telescopes
+    # Each pixel is a point source of unit total flux, spread equally over the telescopes; the static cophasing
+    # error of the interferometer is applied, not the random piston.
     _, _, θ, ρ = coordinates.get_maps(N=N, fov=ctx.interferometer.fov)
     offsets = engine.source_offsets(ρ.to_value(u.rad).ravel(), θ.to_value(u.rad).ravel())
     positions = ctx.p.to_value(u.m)
     λ = ctx.interferometer.λ
-    fields = np.exp(2j * np.pi * offsets @ positions.T / λ.to_value(u.m)) / np.sqrt(len(positions))
+    path = offsets @ positions.T + ctx.interferometer.ξ.to_value(u.m)[None, :]
+    fields = np.exp(2j * np.pi * path / λ.to_value(u.m)) / np.sqrt(len(positions))
     raw = np.abs(fields @ engine.chip_matrix(ctx.chip, λ).T) ** 2
     processed = raw @ engine.processing_matrix(ctx.chip).T
     return raw.T.reshape(-1, N, N), processed.T.reshape(-1, N, N)

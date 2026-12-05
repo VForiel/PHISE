@@ -14,7 +14,7 @@ def get(seed: int = 0):
     centred on the meridian, exposures of 5 min.
 
     Args:
-        seed: Seed of the manufacturing errors of the chip.
+        seed: Seed of the static errors: crosstalk of the chip (ε = 0.03) and cophasing error (10 nm RMS).
     """
     import phise
 

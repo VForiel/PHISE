@@ -19,7 +19,8 @@ PHISE models interferometric instruments with photonic beam combiners, from the 
   - `SuperKN`: 14 phase shifters, 7 outputs, 3 kernels.
   - `N4x4_T8` / `N4x4_D8`: 4×4 chips using crosstalk matrices measured on a real component, plus an ideal variant.
   - Any layered chip described with `phise.photonics` (Bracewell, double Bracewell, MMI kernel nuller…).
-- **Include manufacturing defects and active control**: intrinsic OPD errors, tunable phase shifters, input attenuation and OPD.
+- **Include static defects and active control**: crosstalk and imperfections of the chip, static cophasing error of the system, tunable phase shifters, input attenuation and OPD.
+- **Fit the matrix model of a chip** (crosstalk matrices and input fields) on phase scans measured on a bench (`phise.fitting`).
 - **Calibrate the chip** by coordinate descent (any chip), trial and error, or obstruction of the inputs (SuperKN).
 - **Simulate the detector**: photon noise, dark current, read-out noise, full-well saturation, gain, dark calibration, and pixel images of each output. A helper computes a reference exposure time.
 - **Visualise the instrument response**: transmission maps and their gradients, phasor diagrams (Laugiergrams), projected baselines.
@@ -31,7 +32,7 @@ The physical model, its approximations and the way results are checked are descr
 
 ## Development Notes
 
-- **Unicode identifiers**: variables, including many API parameters, use Greek letters and symbols (`λ`, `Δλ`, `φ`, `σ`, `ρ`, `θ`, `Γ`, `η`…) so that the code reads like the physical expressions it implements. Each has an ASCII alias ([aliases](aliases.md)). These characters can be typed with configurable keyboard shortcuts, available natively on Linux and macOS and through [WinCompose](https://github.com/samhocevar/wincompose) on Windows.
+- **Unicode identifiers**: variables, including many API parameters, use Greek letters and symbols (`λ`, `Δλ`, `φ`, `ξ`, `ε`, `ρ`, `θ`, `Γ`, `η`…) so that the code reads like the physical expressions it implements. Each has an ASCII alias ([aliases](aliases.md)). These characters can be typed with configurable keyboard shortcuts, available natively on Linux and macOS and through [WinCompose](https://github.com/samhocevar/wincompose) on Windows.
 - **Review**: the project does not yet have a strict contribution process with review by an independent contributor. Both the code and this documentation may therefore contain errors. Reports are welcome on the [GitHub repository](https://github.com/VForiel/PHISE/issues).
 
 ## Quick Links

@@ -616,14 +616,18 @@ class Context:
         p = self.p.to(u.m).value  # Projected telescope positions
         pf = self.pf.to(1 / u.s).value  # Photon flux from the star for each telescope
 
+        # Static cophasing error of the system, one phase factor per telescope
+        cophasing = np.exp(2j * np.pi * self.interferometer.ξ.to_value(u.m) / λ)
+
         # Star input fields
-        input_fields.append(get_unique_source_input_fields_jit(a=pf, ρ=0, θ=0, λ=λ, p=p))
+        input_fields.append(get_unique_source_input_fields_jit(a=pf, ρ=0, θ=0, λ=λ, p=p) * cophasing)
 
         # Companion input fields
         for c in self.target.companions:
             pf_c = pf * c.c  # Photon flux from the companion for each telescope
             input_fields.append(
                 get_unique_source_input_fields_jit(a=pf_c, ρ=c.ρ.to(u.rad).value, θ=c.θ.to(u.rad).value, λ=λ, p=p)
+                * cophasing
             )
 
         return np.array(input_fields, dtype=np.complex128)
@@ -668,10 +672,12 @@ class Context:
     ) -> np.ndarray:
         """Photon rate of each output (photons/s) for each frame, shape ``(n_frames, n_outputs)``.
 
-        ``pistons`` in metres, shape ``(n_frames, n_telescopes)``. In polychromatic mode the band is sampled at
-        ``spectral_samples`` wavelengths; the photon rates of a 1 nm band at each of them are integrated over the
-        band (trapezoidal rule), with the same pistons at every wavelength (achromatic optical path).
+        ``pistons`` in metres, shape ``(n_frames, n_telescopes)``; the static cophasing error ``Interferometer.ξ`` is
+        added to them here, so that every observation path includes it. In polychromatic mode the band is
+        sampled at ``spectral_samples`` wavelengths; the photon rates of a 1 nm band at each of them are integrated
+        over the band (trapezoidal rule), with the same pistons at every wavelength (achromatic optical path).
         """
+        pistons = pistons + self.interferometer.ξ.to_value(u.m)[None, :]
         positions = self._positions(h)
         λ, Δλ = self.interferometer.λ, self.interferometer.Δλ
         if self.monochromatic if monochromatic is None else monochromatic:

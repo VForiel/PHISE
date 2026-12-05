@@ -5,6 +5,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/) from 1.0 on. Changes of numerical results are listed in the
 "Fixed" sections with an identifier `Cn`.
 
+## [0.3.0] - unreleased
+
+Breaking change: the static errors of the system are no longer errors `σ` of the phase shifters.
+
+### Added — fit of the matrix model of a chip
+
+- `phise.fitting`: `Measurements` (with `from_phase_scans`, `smooth_sines`, `select`), `load_phase_scans`,
+  `Illumination`, `model_intensities`, `fit_matrix_model` and `MatrixFit` (fitted chip, RMS per number of active
+  inputs, rank of the Jacobian, `predict`, `cophasing_error`, `save`/`load`). Reproduces the CMPCE fit of the 4x4 MMI
+  paper on the series 18h52 (test data in `tests/validation/data/`).
+
+### Changed — static errors (correction C13)
+
+- **The phase shifters of `phise.photonics` only apply their set points**, `P(φ)` instead of `P(φ + σ)`: the
+  argument `σ` is removed and raises a `TypeError` with a migration message. The classes of version 0.1 keep `σ`
+  until the API freeze.
+- New component `photonics.Crosstalk` (named, free or fixed) and `photonics.draw_crosstalk(n, ε, ε_diag)`; every preset
+  has a crosstalk at the entrance and one after each layer of shifters (SuperKN: 4), identities unless the crosstalk
+  level `ε` (alias `crosstalk_level`) or `ε_diag` (alias `diagonal_crosstalk_level`) is given with a `seed`.
+- `PhotonicChip.equation()`, `free_parameters()`, `crosstalk()`, `with_crosstalk()`, `with_matrices()` and
+  `plot_output_phase()`; ASCII aliases `set_points` and `design_wavelength`; `bright_shifters`/`kernel_shifters` for
+  the trial-and-error calibration; `input_attenuation` (matrix `A` of the presets), so that the obstruction
+  calibration `calibrate_obs` works on `photonics.superkn`.
+- `Interferometer.ξ` (alias `cophasing_error`): static cophasing error of the system, added to the piston of every
+  frame (also to given pistons and to the transmission maps); `perturbations.draw_cophasing_error(rms, n, seed)`.
+- The ready-made contexts use the chips of `phise.photonics` with `ε = 0.03` and a cophasing error of 10 nm RMS;
+  calibration now reaches a null floor of about 1.5×10⁻³ (C13).
+- `ml.calibration_dataset`, `ml.predict_calibration` and `ml.null_depth` work on the cophasing error `ξ`.
+- Context files: format version 2 (`ξ`); version 1 is read when its errors `σ` are zero.
+- `phise.examples.legacy_contexts` (deprecated): the contexts of version 0.2, with the chips of version 0.1 and their
+  errors `σ`, rebuilt exactly for the analyses written for 0.2, until the API freeze.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

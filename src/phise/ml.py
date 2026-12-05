@@ -139,20 +139,25 @@ def _probe_inputs(n_inputs: int) -> np.ndarray:
     return np.array(probes)
 
 
-def probe_features(chip, λ: u.Quantity) -> np.ndarray:
-    """Output intensities of the chip for each probe input, as one feature vector."""
-    matrix = chip.matrix(λ) if hasattr(chip, "matrix") else None
+def probe_features(chip, λ: u.Quantity, ξ: u.Quantity | None = None) -> np.ndarray:
+    """Output intensities of the chip for each probe input, as one feature vector.
+
+    ``ξ`` is a static cophasing error of the inputs (optical path per input), applied to every probe.
+    """
     probes = _probe_inputs(chip.nb_inputs)
+    if ξ is not None:
+        probes = probes * np.exp(2j * np.pi * to_value(ξ, u.m) / to_value(λ, u.m))[None, :]
+    matrix = chip.matrix(λ) if hasattr(chip, "matrix") else None
     if matrix is None:
         return np.concatenate([np.abs(chip.get_output_fields(ψ=ψ, λ=λ)) ** 2 for ψ in probes])
     return (np.abs(probes @ matrix.T) ** 2).ravel()
 
 
 def calibration_dataset(chip, λ: u.Quantity, n: int, error_rms: u.Quantity, rng=None) -> tuple[np.ndarray, np.ndarray]:
-    """Probe features of ``n`` copies of a chip with random errors on its first ``chip.nb_inputs`` shifters.
+    """Probe features of a chip for ``n`` random static cophasing errors of its inputs.
 
-    Only relative phases between inputs can be measured, so the targets are the errors of inputs 2 to n relative
-    to input 1, in nm. The set points are zero.
+    Only relative phases between inputs can be measured, so the targets are the cophasing errors of inputs 2 to n
+    relative to input 1, in nm. The set points are those of the chip (zero for a chip not yet calibrated).
 
     Returns:
         features ``(n, n_features)`` and targets ``(n, n_inputs - 1)``.
@@ -161,26 +166,31 @@ def calibration_dataset(chip, λ: u.Quantity, n: int, error_rms: u.Quantity, rng
     rms = to_value(error_rms, u.nm)
     features, targets = [], []
     for _ in range(n):
-        σ = np.zeros(chip.n_shifters)
-        σ[: chip.nb_inputs] = rng.normal(0, rms, chip.nb_inputs)
-        chip.σ = σ * u.nm
-        features.append(probe_features(chip, λ))
-        targets.append(σ[1 : chip.nb_inputs] - σ[0])
-    chip.σ = np.zeros(chip.n_shifters) * u.nm
+        ξ = rng.normal(0, rms, chip.nb_inputs)
+        features.append(probe_features(chip, λ, ξ * u.nm))
+        targets.append(ξ[1:] - ξ[0])
     return np.array(features), np.array(targets)
 
 
-def predict_calibration(params, chip, λ: u.Quantity, scale: u.Quantity) -> u.Quantity:
-    """Set points that compensate the relative input errors predicted by the network (trained on targets/scale)."""
-    relative = predict(params, probe_features(chip, λ)[None, :])[0] * scale.to_value(u.nm)
+def predict_calibration(params, chip, λ: u.Quantity, scale: u.Quantity, ξ: u.Quantity | None = None) -> u.Quantity:
+    """Set points that compensate the relative cophasing errors predicted by the network (trained on targets/scale).
+
+    The first ``chip.nb_inputs`` shifters must act on the inputs, as in the presets of :mod:`phise.photonics`.
+    ``ξ`` is the cophasing error that the probes go through (unknown to the network, which only sees the outputs).
+    """
+    relative = predict(params, probe_features(chip, λ, ξ)[None, :])[0] * scale.to_value(u.nm)
     φ = np.zeros(chip.n_shifters)
     φ[1 : chip.nb_inputs] = -relative
     return np.mod(φ, λ.to_value(u.nm)) * u.nm
 
 
-def null_depth(chip, λ: u.Quantity) -> float:
-    """Light of the dark outputs over the bright output for equal inputs in phase (star on axis)."""
-    out = np.abs(chip.get_output_fields(np.full(chip.nb_inputs, 1 / np.sqrt(chip.nb_inputs) + 0j), λ)) ** 2
+def null_depth(chip, λ: u.Quantity, ξ: u.Quantity | None = None) -> float:
+    """Light of the dark outputs over the bright output for a star on axis: equal inputs in phase, up to the
+    static cophasing error ``ξ`` (optical path per input)."""
+    ψ = np.full(chip.nb_inputs, 1 / np.sqrt(chip.nb_inputs) + 0j)
+    if ξ is not None:
+        ψ = ψ * np.exp(2j * np.pi * to_value(ξ, u.m) / to_value(λ, u.m))
+    out = np.abs(chip.get_output_fields(ψ, λ)) ** 2
     return float(out[1:].sum() / out[0])
 
 

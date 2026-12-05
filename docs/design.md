@@ -24,7 +24,7 @@ A simulation therefore goes: target and companions, then telescopes (photon rate
 | Array | 2D or 3D stations projected with hour angle, declination and latitude; space arrays turning around the line of sight; ideal delay lines | Delay-line errors |
 | Time | Series of exposures over an hour-angle span; Earth rotation during an exposure | |
 | Atmosphere | Piston per telescope: white Gaussian, AR(1), given power spectrum, measured series | Injection fluctuations (tip-tilt, Strehl), scintillation |
-| Chip | Transfer matrices, phase shifters, manufacturing errors, measured crosstalk | Propagation inside the chip, dispersion, thermal drift |
+| Chip | Transfer matrices, phase shifters, crosstalk drawn from a level `ε`, measured or fitted | Propagation inside the chip, dispersion, thermal drift |
 | Detector | Photon, dark and read-out noise, full well, gain, Gaussian spot per output | Non-linearity, pixel non-uniformity, excess noise, cosmic rays |
 
 ## Approximations
@@ -71,8 +71,12 @@ A simulation therefore goes: target and companions, then telescopes (photon rate
   the chip; `N4x4_T8_Ideal` uses identity crosstalk matrices. `N4x4_D8`: two stages of 2×2 nullers with four
   shifters each (double Bracewell), between measured crosstalk matrices. The measured matrices are neither unitary
   nor chromatic, and the shifter phases are evaluated at `λ0`: these chips have no chromatic response.
-- Phase shifters (`φ`) and manufacturing errors (`σ`) are static optical paths, with no dispersion, thermal
-  crosstalk or drift.
+- Phase shifters (`φ`) are static optical paths, with no dispersion, thermal crosstalk or drift.
+- The static errors of the system are the crosstalk matrices of the chip (achromatic; in `phise.photonics`, one at
+  the entrance and one after each layer of shifters) and the static cophasing error `ξ` of the interferometer, added
+  to the piston of every frame. The classes of version 0.1 keep their manufacturing errors `σ`.
+- `phise.fitting` fits the matrix model of a chip (crosstalk matrices and input fields) on phase scans measured on
+  a bench; on the series 18h52 it reproduces the fit of the 4x4 MMI paper.
 - Kernels are linear combinations of output intensities, for instance $K = I_{D1} - I_{D2}$ for the 4×4 MMI.
 - `phise.photonics` describes any chip as layers of components and warns when a matrix amplifies light (largest
   singular value above 1), as measured crosstalk matrices may do.
@@ -99,7 +103,7 @@ A simulation therefore goes: target and companions, then telescopes (photon rate
   block of frames, so that results do not depend on the number of threads. Same seed, platform and version give
   the same results.
 - **Units and names.** Every user-facing physical quantity is an `astropy` quantity; the engine works on SI floats.
-  Parameters are named after the physics (`λ`, `Δλ`, `Γ`, `φ`, `σ`, `ρ`, `θ`, `η`), each with an ASCII alias
+  Parameters are named after the physics (`λ`, `Δλ`, `Γ`, `φ`, `ξ`, `ε`, `ρ`, `θ`, `η`), each with an ASCII alias
   ([aliases](aliases.md)).
 - **Machine learning.** `phise.ml` uses JAX (small dense networks and an Adam optimiser), with datasets generated
   by the engine.

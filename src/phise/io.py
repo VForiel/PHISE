@@ -2,7 +2,9 @@
 
 A context is written as a readable JSON document: every quantity is ``{"value": …, "unit": "…"}``, complex arrays
 are ``{"real": […], "imag": […]}``, infinite numbers are ``"inf"``. The document starts with
-``{"format": "phise-context", "version": 1}``; later versions of PHISE keep reading version 1.
+``{"format": "phise-context", "version": 2}``. Version 2 adds the static cophasing error ``ξ`` of the
+interferometer and drops the manufacturing errors ``σ`` of the photonic chips; files of version 1 are
+still read (``ξ`` = 0) when their chip has no nonzero ``σ``.
 
 Random states are not saved: the context seed is, when it is an integer.
 """
@@ -19,7 +21,7 @@ import astropy.units as u
 import numpy as np
 
 FORMAT = "phise-context"
-VERSION = 1
+VERSION = 2
 
 
 # Values ------------------------------------------------------------------------
@@ -96,6 +98,7 @@ def context_to_dict(ctx) -> dict:
             "Δλ": encode(itf.Δλ),
             "fov": encode(itf.fov),
             "η": itf.η,
+            "ξ": encode(itf.ξ),
             "telescopes": [_parameters(t) for t in itf.telescopes],
             "chip": _chip_to_dict(itf.chip),
             "camera": _parameters(itf.camera, exclude=("seed",)),
@@ -134,6 +137,7 @@ def context_from_dict(data: dict):
         telescopes=[build(Telescope, t) for t in itf["telescopes"]],
         chip=_chip_from_dict(itf["chip"]),
         camera=build(Camera, itf["camera"]),
+        ξ=decode(itf["ξ"]) if "ξ" in itf else None,
     )
     target = Target(
         name=data["target"]["name"],

@@ -49,7 +49,7 @@ Every physical quantity has a unit; Greek parameter names have ASCII aliases (se
 angles are position angles, from north through east.
 
 ```python
-chip = phise.photonics.superkn(λ0=1.55 * u.um, σ=np.random.default_rng(0).normal(0, 10, 14) * u.nm)
+chip = phise.photonics.superkn(λ0=1.55 * u.um, crosstalk_level=0.03, seed=0)  # static imperfections of the chip
 ctx = phise.Context(
     interferometer=phise.Interferometer(
         latitude=-24.6275 * u.deg,
@@ -60,6 +60,7 @@ ctx = phise.Context(
         telescopes=phise.telescope.get_VLTI_UTs(),
         chip=chip,
         camera=phise.Camera(exposure_time=1 * u.s, ron=10.0, dc=100.0),
+        cophasing_error=phise.perturbations.draw_cophasing_error(10 * u.nm, 4, seed=0),  # static, added to Γ
     ),
     target=phise.Target(
         flux=phise.spectra.magnitude(0, "H"),
