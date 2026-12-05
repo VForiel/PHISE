@@ -17,12 +17,11 @@ class Chip:
 
     def __init__(self): ...
 
-    def get_output_fields(
-        self, ψ: np.ndarray, λ: u.Quantity, φ: u.Quantity | None = None, σ: u.Quantity | None = None
-    ) -> np.ndarray:
+    def get_output_fields(self, ψ: np.ndarray, λ: u.Quantity, φ: u.Quantity | None = None) -> np.ndarray:
         """Complex fields of the outputs for the input fields ``ψ`` at the wavelength ``λ``.
 
-        ``φ`` and ``σ`` replace the set points and manufacturing errors of the chip. Implemented by each chip.
+        ``φ`` replaces the set points of the chip; the classes of version 0.1 also take the manufacturing errors
+        ``σ``. Implemented by each chip.
         """
         raise NotImplementedError  # implemented in subclasses
 

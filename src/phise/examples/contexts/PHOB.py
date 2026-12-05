@@ -8,12 +8,16 @@ def get(seed: int = 0):
     """Context of the PHOBos bench: a laser injected into the four inputs of the N4x4-T8 chip.
 
     The inputs are four holes of 650 µm, 1.3 mm apart on a line, seen as telescopes; the laser is on axis and has
-    no companion. The camera is the C-RED 3 in high-gain mode at 600 frames per second. ``seed`` draws the
-    manufacturing errors ``σ`` of the shifters, uniform over one wavelength; the noise of the observations is not
-    seeded (set ``ctx.seed`` for reproducible observations).
+    no companion. The chip has the crosstalk measured on the bench; ``seed`` draws a static cophasing error of the
+    inputs (10 nm RMS). The camera is the C-RED 3 in high-gain mode at 600 frames per second. The noise of the
+    observations is not seeded (set ``ctx.seed`` for reproducible observations).
     """
 
     import phise
+    from phise import photonics
+    from phise.perturbations import draw_cophasing_error
+
+    from ._common import COPHASING_ERROR_RMS, static_errors
 
     λ = 1.55 * u.um  # Central wavelength
 
@@ -39,12 +43,8 @@ def get(seed: int = 0):
                 for i, r in enumerate(1.3 * u.mm / 2 * np.array([(-3, 0), (-1, 0), (1, 0), (3, 0)]))
             ],
             name="PHOB",  # Interferometer name
-            chip=phise.N4x4_T8(
-                φ=np.zeros(4) * λ,  # Injected phase shifts
-                σ=np.random.default_rng(seed).random(4) * λ,  # Manufacturing OPD errors, reproducible
-                λ0=λ,
-                name="N4x4-T8",  # Kernel nuller name
-            ),
+            chip=photonics.n4x4_t8(λ0=λ, name="N4x4-T8"),  # Crosstalk measured on the bench
+            ξ=draw_cophasing_error(COPHASING_ERROR_RMS, 4, static_errors(seed)[1]),  # Static cophasing error
             camera=phise.Camera(
                 e=1 / 600 * u.s,  # Exposure time
                 resolution=11,

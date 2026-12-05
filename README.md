@@ -26,8 +26,8 @@ maps = ctx.get_transmission_maps(N=100)  # transmission of every output over the
   measured series) → photonic chip → detector (photon, dark and read-out noise, saturation, pixel integration).
 - **Fast batch engine**: many frames at once, in parallel threads, with results that do not depend on the number
   of threads; a JAX path gives gradients and runs on GPUs when available (never required).
-- **Photonic chips as layers of components**: combiners (MMI, couplers, measured crosstalk), phase shifters with
-  set points and manufacturing errors, splitters, delays; ready-made SuperKN, N4x4-T8, Bracewell, double Bracewell
+- **Photonic chips as layers of components**: combiners (MMI, couplers), crosstalk matrices (drawn from a level
+  `ε`, measured or fitted), phase shifters, splitters, delays; a static cophasing error of the system; ready-made SuperKN, N4x4-T8, Bracewell, double Bracewell
   and 4x4 MMI kernel nuller; chromatic models, including an energy-conserving one.
 - **Calibration** of the phase shifters of any chip (coordinate descent of the thesis, trial and error,
   obstruction fitting) and **learned calibration** with JAX networks.
@@ -53,7 +53,7 @@ and approximations are detailed in the [documentation](https://phise.readthedocs
 
 ## Development notes
 
-- **Unicode identifiers**: parameters are named after the physics (`λ`, `Δλ`, `φ`, `σ`, `ρ`, `θ`, `Γ`, `η`…);
+- **Unicode identifiers**: parameters are named after the physics (`λ`, `Δλ`, `φ`, `ξ`, `ε`, `ρ`, `θ`, `Γ`, `η`…);
   each has an ASCII alias (`wavelength`, `bandwidth`, `piston_rms`…).
 - Contributions and reports are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). If you use PHISE, please cite it
   ([CITATION.cff](CITATION.cff)). You can support the project through

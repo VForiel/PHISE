@@ -15,7 +15,7 @@ def get(seed: int = 0):
     """VLTI preset with 1 nm RMS of piston residual instead of 100 nm (thesis, chapter 3).
 
     Args:
-        seed: Seed of the manufacturing errors of the chip.
+        seed: Seed of the static errors: crosstalk of the chip (ε = 0.03) and cophasing error (10 nm RMS).
     """
     import phise
 

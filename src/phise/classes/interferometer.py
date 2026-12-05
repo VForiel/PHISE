@@ -2,6 +2,7 @@
 
 from copy import deepcopy as copy
 
+import numpy as np
 from astropy import units as u
 
 from ..aliases import ascii_aliases
@@ -11,7 +12,7 @@ from .chip import Chip
 from .telescope import Telescope
 
 
-@ascii_aliases(latitude="l", wavelength="λ", bandwidth="Δλ", field_of_view="fov", throughput="η")
+@ascii_aliases(latitude="l", wavelength="λ", bandwidth="Δλ", field_of_view="fov", throughput="η", cophasing_error="ξ")
 class Interferometer:
     """Interferometer representation.
 
@@ -29,6 +30,9 @@ class Interferometer:
         chip (Chip): Photonic Chip.
         camera (Camera): Associated camera.
         name (str, optional): Instrument name.
+        ξ (u.Quantity | None): Static cophasing error of the system, one optical path per telescope (delay lines,
+            fringe tracker offsets, alignment); constant during the observation, added to the piston of every frame.
+            Zero by default. See :func:`phise.perturbations.draw_cophasing_error`.
     """
 
     __slots__ = (
@@ -42,6 +46,7 @@ class Interferometer:
         "_chip",
         "_camera",
         "_name",
+        "_ξ",
     )
 
     def __init__(
@@ -55,6 +60,7 @@ class Interferometer:
         chip: Chip,
         camera: Camera,
         name: str = "Unnamed Interferometer",
+        ξ: u.Quantity | None = None,
     ):
         self._parent_ctx = None
         self.l = l
@@ -70,6 +76,7 @@ class Interferometer:
         self.camera = copy(camera)
         self.camera._parent_interferometer = self
         self.name = name
+        self.ξ = ξ
 
     def __str__(self) -> str:
         res = f'Interferometer "{self.name}"\n'
@@ -78,6 +85,8 @@ class Interferometer:
         res += f"  Central wavelength: {self.λ:.2g}\n"
         res += f"  Bandwidth: {self.Δλ:.2g}\n"
         res += f"  Field of view: {self.fov:.2g}\n"
+        if np.any(self.ξ.to_value(u.nm) != 0):
+            res += f"  Static cophasing error: {np.round(self.ξ.to(u.nm), 2)}\n"
         res += "  Telescopes:\n"
         lines = []
         for telescope in self.telescopes:
@@ -137,6 +146,13 @@ class Interferometer:
             raise TypeError("telescopes must be a list")
         if not all(isinstance(telescope, Telescope) for telescope in telescopes):
             raise TypeError("telescopes must be a list of Telescope objects")
+        if hasattr(self, "_ξ") and len(self._ξ) != len(telescopes):
+            if np.any(self._ξ.to_value(u.nm) != 0):
+                raise ValueError(
+                    f"the static cophasing error ξ has {len(self._ξ)} values for {len(telescopes)} telescopes: "
+                    "set ξ for the new telescopes first"
+                )
+            self._ξ = u.Quantity(np.zeros(len(telescopes)), u.nm)
         self._telescopes = copy(telescopes)
         for telescope in self._telescopes:
             telescope._parent_interferometer = self
@@ -196,3 +212,13 @@ class Interferometer:
     @η.setter
     def η(self, η: float):
         self._η = number(η, "η", nonnegative=True)
+
+    @property
+    def ξ(self) -> u.Quantity:
+        """Static cophasing error of each telescope (optical path), added to the piston of every frame."""
+        return self._ξ
+
+    @ξ.setter
+    def ξ(self, ξ: u.Quantity | None):
+        n = len(self.telescopes)
+        self._ξ = u.Quantity(np.zeros(n), u.nm) if ξ is None else quantity(ξ, u.m, "ξ", shape=(n,))

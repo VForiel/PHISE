@@ -15,7 +15,7 @@ def get(seed: int = 0, λ: u.Quantity = 4 * u.um):
     sight, a full turn over the 24 h of hour-angle span.
 
     Args:
-        seed: Seed of the manufacturing errors of the chip.
+        seed: Seed of the static errors: crosstalk of the chip (ε = 0.03) and cophasing error (10 nm RMS).
         λ: Central wavelength.
     """
     import phise

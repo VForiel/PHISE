@@ -46,6 +46,7 @@ modules/test_statistics.md
 
 api/engine.md
 api/photonics.md
+api/fitting.md
 api/detection.md
 api/ml.md
 api/perturbations.md
