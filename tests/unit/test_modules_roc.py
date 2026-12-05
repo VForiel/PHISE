@@ -1,6 +1,5 @@
 import astropy.units as u
 import numpy as np
-import pytest
 
 from phise.modules import roc
 
@@ -35,7 +34,6 @@ class _DummyContext:
         return np.array([1.0, 2.0])
 
 
-@pytest.mark.xfail(reason="parallel generation (n_jobs) is not implemented yet", strict=True)
 def test_generate_data_parallel_matches_serial_on_deterministic_context():
     ctx_h1 = _DummyContext()
     ctx_h0 = _DummyContext()
@@ -60,7 +58,6 @@ def test_generate_data_parallel_matches_serial_on_deterministic_context():
     assert np.array_equal(t1_serial, t1_parallel)
 
 
-@pytest.mark.xfail(reason="parallel generation (n_jobs) is not implemented yet", strict=True)
 def test_generate_data_raises_for_invalid_n_jobs():
     ctx_h1 = _DummyContext()
 

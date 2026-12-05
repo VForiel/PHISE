@@ -258,6 +258,7 @@ Chips are modelled as **complex transfer matrices** acting on the input fields:
 
 quickstart.md
 aliases.md
+performance.md
 api_references.md
 contribute.md
 ```

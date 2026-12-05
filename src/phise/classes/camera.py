@@ -23,6 +23,27 @@ if TYPE_CHECKING:
 # ==============================================================================
 
 
+@nb.njit(cache=True, nogil=True)
+def _read_pixel(
+    rng: np.random.Generator, photons: float, e: float, qe: float, dc: float, ron: float, fwc: float, gain: float
+) -> float:
+    """Value read on one pixel (ADU, before dark subtraction) that received ``photons`` photons during ``e`` seconds.
+
+    Photo-electrons follow a Poisson law (Gaussian approximation above 2×10⁹), the dark current adds thermal
+    electrons, the full well limits the collected electrons, then the read-out noise is added and the gain converts
+    electrons to integer ADU (Janesick 2007, *Photon Transfer*).
+    """
+    mean_electrons = qe * photons
+    if mean_electrons <= 2e9:
+        electrons = float(rng.poisson(mean_electrons))
+    else:  # Poisson sampling overflows; the Gaussian approximation is exact to 1e-5 here
+        electrons = float(int(mean_electrons + rng.normal(0.0, np.sqrt(mean_electrons))))
+    electrons += rng.poisson(dc * e)
+    if electrons > fwc:
+        electrons = fwc
+    return np.rint((electrons + rng.normal(0.0, ron)) / gain)
+
+
 @nb.njit(cache=True)
 def _get_image_jit(
     rng: np.random.Generator,
@@ -38,38 +59,37 @@ def _get_image_jit(
     spot_size: float = 1.0,
     dark: np.ndarray = None,
 ) -> np.ndarray:
-    """Numba-accelerated scalar detector model used for the 1-pixel fast path."""
-
-    # Getting theoretical beam spot size
-    flux = np.sum(np.abs(psi) ** 2) * e
-    image = _get_spot_profile(resolution, spot_size, flux)
-
-    if not ideal:
-        # Apply quantum efficiency
-        image *= qe
-
-        for i in range(resolution):
-            for j in range(resolution):
-                # Photon noise
-                if image[i, j] <= 2000000000.0:
-                    image[i, j] = rng.poisson(image[i, j])
-                else:  # Avoid overflow with Poisson method at high flux
-                    image[i, j] = int(image[i, j] + rng.normal(0.0, np.sqrt(image[i, j])))
-
-                # Dark current adds thermal electrons; the full well limits the electrons collected
-                electrons = image[i, j] + rng.poisson(dc * e)
-                if electrons > fwc:
-                    electrons = fwc
-
-                # Read-out noise is added when the pixel is read, after saturation
-                image[i, j] = electrons + rng.normal(0.0, ron)
-
-                image[i, j] = np.rint(image[i, j] / gain)
-
-                if dark is not None:
-                    image[i, j] = image[i, j] - dark[i, j]
-
+    """Image of one output: the photons of the field ``psi`` spread over the pixels, then read with noise."""
+    photons = np.sum(np.abs(psi) ** 2) * e
+    image = _get_spot_profile(resolution, spot_size, photons)
+    if ideal:
+        return image
+    for i in range(resolution):
+        for j in range(resolution):
+            image[i, j] = _read_pixel(rng, image[i, j], e, qe, dc, ron, fwc, gain)
+            if dark is not None:
+                image[i, j] -= dark[i, j]
     return image
+
+
+@nb.njit(cache=True, nogil=True)
+def _read_photometric(
+    rng: np.random.Generator,
+    photons: np.ndarray,
+    e: float,
+    qe: float,
+    dc: float,
+    ron: float,
+    fwc: float,
+    gain: float,
+    dark: float,
+) -> np.ndarray:
+    """Single-pixel readings of a batch of photon counts (any shape), dark subtracted."""
+    flat = photons.ravel()
+    values = np.empty(flat.size)
+    for k in range(flat.size):
+        values[k] = _read_pixel(rng, flat[k], e, qe, dc, ron, fwc, gain) - dark
+    return values.reshape(photons.shape)
 
 
 @nb.njit(cache=True)
@@ -183,9 +203,8 @@ class Camera:
         self.e = e
         self.hdr = hdr if hdr is not None else []
 
-        self._dark = np.zeros((self._resolution, self._resolution))
-        self._hdr_darks = [np.zeros((self._resolution, self._resolution)) for _ in range(len(self._hdr))]
-        self.update_all_darks()
+        self._dark = None
+        self._hdr_darks = None
         self._update_dark_on_change = True
 
     # Special methods ---------------------------------------------------------
@@ -388,8 +407,16 @@ class Camera:
         self.update_all_darks()
 
     def update_all_darks(self):
-        self._dark = self.take_dark(N=1000, e=self.e)
-        self._hdr_darks = [self.take_dark(N=1000, e=self.e * hdr_factor) for hdr_factor in self.hdr]
+        """Forget the master darks: they are acquired again, with the current settings, when next needed."""
+        self._dark = None
+        self._hdr_darks = None
+
+    @property
+    def dark(self) -> np.ndarray:
+        """Master dark frame (mean of 1000 frames without light), acquired when first needed."""
+        if self._dark is None:
+            self._dark = self.take_dark(N=1000, e=self.e)
+        return self._dark
 
     def get_flux(self, psi: np.ndarray, rng: np.random.Generator | None = None) -> float:
         """Detected value (ADU, dark subtracted) of an output, summed over its pixels.
@@ -407,7 +434,22 @@ class Camera:
             psi: Complex amplitudes reaching the output (photons/s once squared); their intensities add up.
             rng: Random number generator; the generator of the camera by default.
         """
-        return self._acquire(psi, self._rng if rng is None else rng, e=self._e.to_value(u.s), dark=self._dark)
+        return self._acquire(psi, self._rng if rng is None else rng, e=self._e.to_value(u.s), dark=self.dark)
+
+    def read(self, photons: np.ndarray, rng: np.random.Generator | None = None) -> np.ndarray:
+        """Detected values (ADU, dark subtracted) of a batch of outputs that received ``photons`` photons each.
+
+        Same model as :meth:`get_flux`, for an array of any shape; it needs a single-pixel (photometric) camera.
+        """
+        photons = np.asarray(photons, dtype=float)
+        if self.ideal:
+            return photons.copy()
+        if self.resolution != 1:
+            values = [self.get_flux(np.array([np.sqrt(n / self._e.to_value(u.s)) + 0j]), rng) for n in photons.ravel()]
+            return np.array(values).reshape(photons.shape)
+        rng = self._rng if rng is None else rng
+        args = (self._e.to_value(u.s), self._qe, self._dc, self._ron, self._fwc, self._gain, float(self.dark[0, 0]))
+        return _read_photometric(rng, photons, *args)
 
     def _acquire(self, psi: np.ndarray, rng: np.random.Generator, e: float, dark: np.ndarray | None) -> np.ndarray:
         return _get_image_jit(

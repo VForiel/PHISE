@@ -1,6 +1,7 @@
 """Observation context: interferometer, target, observing conditions and the simulation of observations."""
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from copy import deepcopy as copy
 
@@ -24,6 +25,7 @@ except Exception:
     plt = None
 from io import BytesIO
 
+from .. import engine
 from ..aliases import ascii_aliases, rename_aliases
 from ..modules import phase
 from ..modules.calibration import calibrate_gen as _calibrate_gen
@@ -43,12 +45,16 @@ from ..modules.transmission_map import (
 from ..modules.transmission_map import (
     plot_transmission_maps as _plot_transmission_maps,
 )
+from ..results import Result
 from ..units import quantity
 from .camera import _pixel_fractions
 
 # Internal libs
 from .interferometer import Interferometer
 from .target import Target
+
+BLOCK_SIZE = 4096
+"""Number of frames simulated together by the batch engine (memory of a block: a few MB)."""
 
 
 @ascii_aliases(hour_angle_span="Δh", piston_rms="Γ")
@@ -209,11 +215,14 @@ class Context:
         Computed from the current hour angle, latitude, declination and telescope positions. Shape
         ``(n_telescopes, 2)``: east and north components.
         """
-        h = self.h.to(u.rad).value
-        l = self.interferometer.l.to(u.rad).value
-        δ = self.target.δ.to(u.rad).value
-        r = np.array([t.r.to(u.m).value for t in self.interferometer.telescopes])
-        return project_position_jit(r, h, l, δ) * u.m
+        return self._positions(self.h) * u.m
+
+    def _positions(self, h: u.Quantity) -> np.ndarray:
+        """Projected positions (m) at hour angle ``h``, shape ``(n_telescopes, 2)``."""
+        l = self.interferometer.l.to_value(u.rad)
+        δ = self.target.δ.to_value(u.rad)
+        r = np.array([t.r.to_value(u.m) for t in self.interferometer.telescopes])
+        return project_position_jit(r, h.to_value(u.rad), l, δ)
 
     @p.setter
     def p(self, _):
@@ -627,38 +636,39 @@ class Context:
             return upstream_pistons.to(u.nm).value
         return rng.normal(0, self.Γ.to(u.nm).value, size=len(self.interferometer.telescopes))
 
-    def _output_rates(self, pistons: np.ndarray) -> np.ndarray:
-        """Noiseless photon rate of each chip output (photons/s) at the central wavelength.
+    def _sources(self) -> tuple[np.ndarray, np.ndarray]:
+        """Photon rate of each source on each telescope (photons/s) and angular offsets (rad, east and north)."""
+        pf = self.pf.to_value(1 / u.s)
+        companions = self.target.companions
+        rates = np.array([pf] + [c.c * pf for c in companions])
+        ρ = np.array([0.0] + [c.ρ.to_value(u.rad) for c in companions])
+        θ = np.array([0.0] + [c.θ.to_value(u.rad) for c in companions])
+        return rates, engine.source_offsets(ρ, θ)
 
-        The star and every companion are propagated separately through the chip; being mutually incoherent, their
-        output intensities add up.
+    def _noiseless_rates(
+        self, pistons: np.ndarray, h: u.Quantity, spectral_samples: int, monochromatic: bool | None = None
+    ) -> np.ndarray:
+        """Photon rate of each output (photons/s) for each frame, shape ``(n_frames, n_outputs)``.
+
+        ``pistons`` in metres, shape ``(n_frames, n_telescopes)``. In polychromatic mode the band is sampled at
+        ``spectral_samples`` wavelengths; the photon rates of a 1 nm band at each of them are integrated over the
+        band (trapezoidal rule), with the same pistons at every wavelength (achromatic optical path).
         """
-        λ = self.interferometer.λ
-        rates = np.zeros(self.interferometer.chip.nb_raw_outputs)
-        for ψ in self.get_input_fields():
-            ψ = phase.shift_jit(ψ, pistons, λ.to(u.nm).value)
-            rates += np.abs(self.interferometer.chip.get_output_fields(ψ=ψ, λ=λ)) ** 2
-        return rates
-
-    def _band_output_rates(self, pistons: np.ndarray, spectral_samples: int) -> np.ndarray:
-        """Noiseless photon rate of each output integrated over the band (photons/s).
-
-        The band is sampled at ``spectral_samples`` wavelengths. At each of them the photon rates of a 1 nm wide band
-        are computed; integrating these spectral densities over the band (trapezoidal rule, in nm) gives the photon
-        rates of the whole band. The pistons are the same at every wavelength (achromatic optical path).
-        """
-        λ_range = np.linspace(
-            self.interferometer.λ - self.interferometer.Δλ / 2,
-            self.interferometer.λ + self.interferometer.Δλ / 2,
-            spectral_samples,
-        )
-        densities = np.empty((spectral_samples, self.interferometer.chip.nb_raw_outputs))
-        for i, λ in enumerate(λ_range):
-            ctx_mono = copy(self)
-            ctx_mono.interferometer.λ = λ
-            ctx_mono.interferometer.Δλ = 1 * u.nm
-            densities[i] = ctx_mono._output_rates(pistons)
-        return np.trapezoid(densities, λ_range.to(u.nm).value, axis=0)
+        rates, offsets = self._sources()
+        positions = self._positions(h)
+        λ, Δλ = self.interferometer.λ, self.interferometer.Δλ
+        if self.monochromatic if monochromatic is None else monochromatic:
+            fields = engine.input_fields(rates, positions, offsets, pistons, λ.to_value(u.m))
+            return engine.output_rates(fields, engine.chip_matrix(self.chip, λ))
+        λ_samples = np.linspace(λ - Δλ / 2, λ + Δλ / 2, spectral_samples)
+        weights = engine.band_weights(λ_samples.to_value(u.nm))
+        total = np.zeros((pistons.shape[0], self.chip.nb_raw_outputs))
+        for λ_i, weight in zip(λ_samples, weights, strict=True):
+            # Photon rate of a 1 nm band at λ_i, since N is proportional to λ Δλ
+            density = rates * (λ_i / λ).decompose().value * (1 * u.nm / Δλ).decompose().value
+            fields = engine.input_fields(density, positions, offsets, pistons, λ_i.to_value(u.m))
+            total += weight * engine.output_rates(fields, engine.chip_matrix(self.chip, λ_i))
+        return total
 
     def _detect(self, rates: np.ndarray, mode: str, rng: np.random.Generator):
         """Detect each output with the camera: one exposure per output (``rates`` in photons/s)."""
@@ -711,9 +721,7 @@ class Context:
             np.ndarray[float] | np.ndarray[int] | matplotlib.figure.Figure:
                 Depends on ``mode``.
         """
-        piston_rng, detector_rng = self._streams(rng)
-        rates = self._output_rates(self._draw_pistons(upstream_pistons, piston_rng))
-        return self._detect(rates, mode, detector_rng)
+        return self._observe_one(upstream_pistons, mode, rng, spectral_samples=1, monochromatic=True)
 
     def observe(
         self,
@@ -745,8 +753,12 @@ class Context:
         """
         if self.monochromatic:
             return self.observe_monochromatic(upstream_pistons=upstream_pistons, mode=mode, rng=rng)
+        return self._observe_one(upstream_pistons, mode, rng, spectral_samples)
+
+    def _observe_one(self, upstream_pistons, mode: str, rng, spectral_samples: int, monochromatic: bool | None = None):
         piston_rng, detector_rng = self._streams(rng)
-        rates = self._band_output_rates(self._draw_pistons(upstream_pistons, piston_rng), spectral_samples)
+        pistons = self._draw_pistons(upstream_pistons, piston_rng) * 1e-9  # nm to m
+        rates = self._noiseless_rates(pistons[None, :], self.h, spectral_samples, monochromatic)[0]
         return self._detect(rates, mode, detector_rng)
 
     def _streams(self, rng: np.random.Generator | None) -> tuple[np.random.Generator, np.random.Generator]:
@@ -755,36 +767,94 @@ class Context:
             return rng, rng
         return self._piston_rng, self._detector_rng
 
-    def observation_serie(
+    def simulate(
         self,
-        n: int = 1,
-    ) -> np.ndarray[int]:
-        """Generate a series of observations in this context.
+        n_frames: int = 1,
+        hour_angles: u.Quantity | None = None,
+        pistons: u.Quantity | None = None,
+        spectral_samples: int = 5,
+        rng: np.random.Generator | None = None,
+        n_jobs: int = 1,
+    ) -> Result:
+        """Simulate many frames at once with the batch engine.
 
         Args:
-            n (int): Number of nights (observations per given hour angle).
+            n_frames: Number of frames per hour angle (ignored when ``pistons`` is given).
+            hour_angles: Hour angles of the frames; the hour angle of the context by default.
+            pistons: Optical path of each telescope for each frame, shape ``(n_frames, n_telescopes)``; random
+                draws of RMS ``Γ`` by default (new draws at every hour angle).
+            spectral_samples: Number of wavelengths sampled in polychromatic mode.
+            rng: Generator for this simulation; the streams of the context by default.
+            n_jobs: Number of threads; the results do not depend on it.
 
         Returns:
-            np.ndarray[int]: Array of shape (n, nb_hour_angles, nb_outputs)
+            Result: ``outputs`` (detected values, shape ``(n_hour_angles, n_frames, n_outputs)``), ``kernels``
+            (processed outputs) and ``hour_angles``.
         """
+        if n_jobs < 1:
+            raise ValueError(f"n_jobs must be at least 1, got {n_jobs}")
+        piston_rng, detector_rng = self._streams(rng)
+        hour_angles = u.Quantity([self.h]) if hour_angles is None else u.Quantity(hour_angles).reshape(-1)
+        if pistons is not None:
+            n_frames = pistons.shape[0]
+        outputs = np.empty((len(hour_angles), n_frames, self.chip.nb_raw_outputs))
 
-        # Get hour angle range
-        h_range = self.get_h_range()
+        # Frames are simulated by blocks of fixed size, each with its own generators derived in block order, so that
+        # the results do not depend on the number of threads.
+        blocks = []
+        for i, h in enumerate(hour_angles):
+            for start in range(0, n_frames, BLOCK_SIZE):
+                frames = slice(start, min(start + BLOCK_SIZE, n_frames))
+                block_pistons = None if pistons is None else pistons[frames]
+                blocks.append((i, h, frames, block_pistons, piston_rng.spawn(1)[0], detector_rng.spawn(1)[0]))
 
-        # Initialize output array
-        nb_outs = self.interferometer.chip.nb_raw_outputs
-        outs = np.empty((n, len(h_range), nb_outs))
+        def run(block):
+            i, h, frames, block_pistons, block_piston_rng, block_detector_rng = block
+            outputs[i, frames] = self._simulate_block(
+                h, frames.stop - frames.start, block_pistons, spectral_samples, block_piston_rng, block_detector_rng
+            )
 
-        # Observe for each hour angle
-        for h_i, h in enumerate(h_range):
-            ctx = copy(self)
-            ctx.h = h
+        _ = self.camera.dark  # acquire the master dark once, before the threads share the camera
+        if n_jobs == 1:
+            for block in blocks:
+                run(block)
+        else:
+            with ThreadPoolExecutor(max_workers=n_jobs) as pool:
+                list(pool.map(run, blocks))
 
-            # Observe n nights at this hour angle
-            for n_i in range(n):
-                outs[n_i, h_i, :] = ctx.observe()
+        kernels = outputs @ engine.processing_matrix(self.chip).T
+        unit = "photon" if self.camera.ideal else "adu"
+        return Result(
+            data={"outputs": outputs, "kernels": kernels, "hour_angles": hour_angles.to_value(u.hourangle)},
+            axes={
+                "outputs": ("hour_angle", "frame", "output"),
+                "kernels": ("hour_angle", "frame", "kernel"),
+                "hour_angles": ("hour_angle",),
+            },
+            units={"outputs": unit, "kernels": unit, "hour_angles": "hourangle"},
+            metadata={"seed": self.seed if isinstance(self.seed, int) else None, "context": self.to_dict()},
+        )
 
-        return outs
+    def _simulate_block(self, h, n_frames, pistons, spectral_samples, piston_rng, detector_rng) -> np.ndarray:
+        """Detected outputs of ``n_frames`` frames at hour angle ``h``, shape ``(n_frames, n_outputs)``."""
+        if pistons is None:
+            δ = piston_rng.normal(0, self.Γ.to_value(u.m), (n_frames, len(self.interferometer.telescopes)))
+        else:
+            δ = pistons.to_value(u.m)
+        photons = self._noiseless_rates(δ, h, spectral_samples) * self.camera.e.to_value(u.s)
+        return self.camera.read(photons, detector_rng)
+
+    def observation_serie(self, n: int = 1) -> np.ndarray:
+        """Series of observations over the hour-angle range of the context.
+
+        Args:
+            n (int): Number of frames (nights) per hour angle.
+
+        Returns:
+            np.ndarray: Detected outputs, shape ``(n, n_hour_angles, n_outputs)``.
+        """
+        result = self.simulate(n_frames=n, hour_angles=self.get_h_range())
+        return result["outputs"].transpose(1, 0, 2)
 
     # Genetic calibration -----------------------------------------------------
 
@@ -846,7 +916,7 @@ class Context:
 # Projected position ----------------------------------------------------------
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def project_position_jit(
     r: np.ndarray[float],
     h: float,

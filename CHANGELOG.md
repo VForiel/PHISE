@@ -54,6 +54,10 @@ Physics corrections:
 
 ### Added
 
+- Batch engine (`phise.engine`): `Context.simulate(n_frames, hour_angles, pistons, n_jobs)` returns a `Result`;
+  `observe`, `observation_serie`, transmission maps and H0/H1 generation use it (×8 to ×400 faster, see
+  `docs/performance.md`); results do not depend on `n_jobs`. JAX path with gradients (`engine.jax_output_rates`,
+  `engine.jax_gradient`). The master dark is acquired when first needed.
 - Contexts saved and loaded as readable JSON with units (`ctx.save(path)`, `Context.load(path)`, `phise.io`);
   `phise.results.Result`: arrays with named axes, units and metadata, saved as `.npz` without pickle.
 - ASCII aliases of the Greek parameters (`wavelength` for `λ`, `piston_rms` for `Γ`, `position_angle` for `θ`…),

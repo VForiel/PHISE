@@ -2,7 +2,7 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from . import aliases, classes, examples, io, modules, results, rng, units
+from . import aliases, classes, engine, examples, io, modules, results, rng, units
 
 # Names exposed by version 0.1 through star imports, kept for existing scripts.
 from .classes import (  # noqa: E402
@@ -49,6 +49,7 @@ __all__ = [
     "calibration",
     "classes",
     "coordinates",
+    "engine",
     "aliases",
     "examples",
     "io",

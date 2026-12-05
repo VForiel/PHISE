@@ -54,3 +54,12 @@ def test_piston_draws_do_not_depend_on_the_detector():
     noisy.camera = phise.Camera(e=1 * u.s, ron=1.0, dc=1.0)
     noisy.camera.ideal = True  # same detector model, but its darks consumed random numbers
     np.testing.assert_array_equal(series(ideal, 5), series(noisy, 5))
+
+
+def test_master_dark_is_acquired_when_first_needed():
+    """Changing settings costs nothing: the master dark is acquired at the first reading, with the final settings."""
+    ψ = np.array([np.sqrt(1e4) + 0j])
+    direct = phise.Camera(e=2 * u.s, ron=5.0, dc=20.0, seed=3)
+    tuned = phise.Camera(e=1 * u.s, seed=3)
+    tuned.ron, tuned.dc, tuned.e = 5.0, 20.0, 2 * u.s
+    np.testing.assert_array_equal([direct.get_flux(ψ) for _ in range(5)], [tuned.get_flux(ψ) for _ in range(5)])

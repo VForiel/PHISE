@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # ==============================================================================
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def get_output_fields_jit(
     ψ: np.ndarray[complex],
     φ: np.ndarray[float],
@@ -149,7 +149,7 @@ def get_output_fields_jit(
     return Cout @ M @ P @ Cin @ ψ
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
     """Compute kernel outputs from outputs intensities.
 

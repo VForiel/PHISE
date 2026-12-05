@@ -545,7 +545,7 @@ class SuperKN(Chip):
 # ==============================================================================
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def get_output_fields_jit(
     ψ: np.ndarray[complex],
     φ: np.ndarray[float],
@@ -645,7 +645,7 @@ def get_output_fields_jit(
     return ψout[output_order]
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
     """Compute kernel outputs from dark outputs intensities.
 
@@ -658,7 +658,7 @@ def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
     return np.array([k1, k2, k3], dtype=np.float64)
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def expected_outputs_jit(ψ: np.ndarray[complex]) -> tuple[float, np.ndarray[float], np.ndarray[float]]:
     """
     Compute expected outputs from input fields using analytical model (JIT compiled).

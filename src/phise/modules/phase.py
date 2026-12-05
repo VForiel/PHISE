@@ -11,7 +11,7 @@ from astropy import units as u
 from ..rng import generator
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def shift_jit(
     ψ: complex | np.ndarray,
     δφ: float | np.ndarray,
@@ -66,7 +66,7 @@ def bound(φ: u.Quantity, λ: u.Quantity) -> u.Quantity:
     return bound_jit(φ.value, λ.to(φ.unit).value) * φ.unit
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def bound_jit(φ: float, λ: float) -> float:
     """Wrap a scalar phase into [0, λ[ (njit version).
 

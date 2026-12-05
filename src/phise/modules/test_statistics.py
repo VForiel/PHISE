@@ -82,6 +82,13 @@ def get_vectors(
     ctx_h0 = copy(ctx)
     ctx_h0.target.companions = []
 
+    if not randomize_position:
+        # Fixed companions: every frame is independent, the batch engine draws them all at once
+        from .roc import _batch_vectors
+
+        T0, T1 = _batch_vectors(ctx_h0, nmc, size, raw=False), _batch_vectors(ctx_h1, nmc, size, raw=False)
+        return (np.concatenate(T0), np.concatenate(T1)) if flatten else (T0, T1)
+
     nb_proc = ctx.interferometer.chip.nb_processed_outputs
     T0 = np.zeros((nb_proc, nmc, size))
     T1 = np.zeros((nb_proc, nmc, size))

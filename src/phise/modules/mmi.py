@@ -8,7 +8,7 @@ import numba as nb
 import numpy as np
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def nuller_2x2(beams: np.ndarray) -> np.ndarray:
     """Ideal 2x2 nuller (Hadamard) applied to two complex beams.
 
@@ -24,7 +24,7 @@ def nuller_2x2(beams: np.ndarray) -> np.ndarray:
     return N @ beams
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def cross_recombiner_2x2(beams: np.ndarray) -> np.ndarray:
     """2x2 cross recombiner (MMI) with ideal quadrature phase.
 

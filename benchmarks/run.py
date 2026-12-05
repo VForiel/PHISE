@@ -74,6 +74,14 @@ def main() -> None:
     with_progress = {"progress_callback": lambda _: None}
     h0h1 = best_time(lambda: test_statistics.get_vectors(h0h1_ctx, nmc=10, size=100, **with_progress), repeat=1)
 
+    batch = {}
+    if hasattr(ctx, "simulate"):
+        n_batch = 200_000
+        for n_jobs in (1, 4):
+            batch[f"simulate_{n_batch}_frames_{n_jobs}_threads"] = best_time(
+                lambda n_jobs=n_jobs: ctx.simulate(n_frames=n_batch, n_jobs=n_jobs), repeat=2
+            )
+
     results = {
         "label": args.label,
         "phise": getattr(phise, "__version__", "unknown"),
@@ -89,6 +97,7 @@ def main() -> None:
             f"polychromatic_frames_{n_poly}_x5": poly,
             "transmission_maps_100x100": tmap,
             "h0_h1_vectors_1000x2": h0h1,
+            **batch,
         },
         "per_frame_ms": {
             "monochromatic": mono / n_mono * 1e3,

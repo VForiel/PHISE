@@ -28,6 +28,7 @@ import matplotlib.pyplot as plt
 import numba as nb
 import numpy as np
 
+from .. import engine
 from ..classes.archs import superkn as _superkn
 from . import coordinates, utils
 
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
 # =============================================================================
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def get_unique_source_input_fields_jit(
     a: np.ndarray,
     ρ: float,
@@ -99,7 +100,7 @@ def get_unique_source_input_fields_jit(
     return s * np.sqrt(a)
 
 
-@nb.njit()
+@nb.njit()  # takes chip functions as arguments: not cacheable
 def get_transmission_map_jit(
     N: int,
     φ: np.ndarray,
@@ -184,7 +185,7 @@ def get_transmission_map_jit(
     return raw_out_maps, processed_out_maps
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def get_analytical_transmission_map_jit(
     N: int,
     p: np.ndarray,
@@ -287,20 +288,15 @@ def get_transmission_maps(ctx: Context, N: int) -> tuple:
         Transmission maps for each processed (kernel) output.
     """
 
-    return get_transmission_map_jit(
-        N=N,
-        φ=ctx.chip.φ.to(u.m).value,
-        σ=ctx.chip.σ.to(u.m).value,
-        p=ctx.p.value,
-        λ=ctx.interferometer.λ.to(u.m).value,
-        λ0=ctx.chip.λ0.to(u.m).value,
-        fov=ctx.interferometer.fov.to(u.mas).value,
-        output_order=ctx.chip.output_order,
-        nb_raw_outputs=ctx.chip.nb_raw_outputs,
-        nb_processed_outputs=ctx.chip.nb_processed_outputs,
-        get_output_fields_fn=ctx.chip.get_output_fields_jit,
-        process_outputs_fn=ctx.chip.process_outputs_jit,
-    )
+    # Each pixel is a point source of unit total flux, spread equally over the telescopes
+    _, _, θ, ρ = coordinates.get_maps(N=N, fov=ctx.interferometer.fov)
+    offsets = engine.source_offsets(ρ.to_value(u.rad).ravel(), θ.to_value(u.rad).ravel())
+    positions = ctx.p.to_value(u.m)
+    λ = ctx.interferometer.λ
+    fields = np.exp(2j * np.pi * offsets @ positions.T / λ.to_value(u.m)) / np.sqrt(len(positions))
+    raw = np.abs(fields @ engine.chip_matrix(ctx.chip, λ).T) ** 2
+    processed = raw @ engine.processing_matrix(ctx.chip).T
+    return raw.T.reshape(-1, N, N), processed.T.reshape(-1, N, N)
 
 
 def get_transmission_map_gradient_norm(ctx: Context, N: int) -> tuple:

@@ -19,7 +19,7 @@ except Exception:
     pass
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def get_maps_jit(N: int, fov: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Generate (u, v), θ and ρ maps in polar representation (njit version).
 
@@ -113,7 +113,7 @@ def ρθ_to_xy(ρ: u.Quantity, θ: u.Quantity, fov: u.Quantity) -> tuple[u.Quant
     return ρθ_to_xy_jit(ρ=ρ, θ=θ, fov=fov)
 
 
-@nb.njit()
+@nb.njit(cache=True)
 def ρθ_to_xy_jit(ρ: float, θ: float, fov: float) -> tuple[float, float]:
     """Convert (θ, ρ) to normalized Cartesian coordinates (u, v) (njit version).
 

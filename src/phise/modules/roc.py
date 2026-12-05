@@ -37,6 +37,7 @@ def generate_data(
     progress_callback=None,
     randomize_position: bool = False,
     rng=None,
+    n_jobs: int = 1,
 ):
     """Generate two sets of statistic vectors under H0 and H1.
 
@@ -79,6 +80,12 @@ def generate_data(
     nb_proc = ctx_h1.chip.nb_processed_outputs
     T0 = np.zeros((nb_raw + nb_proc, nmc, size))
     T1 = np.zeros((nb_raw + nb_proc, nmc, size))
+
+    if n_jobs < 1:
+        raise ValueError(f"n_jobs must be at least 1, got {n_jobs}")
+    if not randomize_position and hasattr(ctx_h1, "simulate"):
+        # Fixed companions: every frame is independent, the batch engine draws them all at once
+        return _batch_vectors(ctx_h0, nmc, size, True, n_jobs), _batch_vectors(ctx_h1, nmc, size, True, n_jobs)
 
     fov = ctx_h1.interferometer.fov.to(u.mas).value
     rng = generator(rng)  # random companion positions
@@ -340,3 +347,14 @@ def neyman_pearson_lemma(ctx_h1, output_index, ctx_h0=None, save_as=None, tests=
     # tests['Likelihood Ratio'] = lr_imb
     # plot_rocs(t0_imb, t1_imb, tests=tests, figsize=(4, 4))
     logger.info("ROC curves plotted.")
+
+
+def _batch_vectors(ctx, nmc: int, size: int, raw: bool, n_jobs: int = 1) -> np.ndarray:
+    """Outputs of ``nmc × size`` independent frames, shape ``(n_values, nmc, size)``.
+
+    With ``raw``, the raw outputs come first, then the processed ones; otherwise only the processed outputs.
+    """
+    result = ctx.simulate(n_frames=nmc * size, n_jobs=n_jobs)
+    kernels = result["kernels"][0]
+    values = np.concatenate([result["outputs"][0], kernels], axis=1) if raw else kernels
+    return values.reshape(nmc, size, -1).transpose(2, 0, 1)
