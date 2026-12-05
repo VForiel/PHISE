@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/) from 1.0 on. Changes of numerical results are listed in the
 "Fixed" sections with an identifier `Cn`.
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-05
 
 ### Added
 

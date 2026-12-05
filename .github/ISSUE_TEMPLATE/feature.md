@@ -8,4 +8,4 @@ labels: enhancement
 
 **Reference** (paper, formula, measurement) that a test could use as expected values:
 
-**Is it within the scope of PHISE?** (scalar fields and chip matrices; wavefront optics belongs to LUMOS)
+**Is it within the scope of PHISE?** (scalar fields and chip matrices; wavefront optics is out of scope)
