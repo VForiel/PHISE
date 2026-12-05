@@ -5,9 +5,8 @@ in kernel nulling interferometers, accounting for partial obstructions and
 beam combiner non-idealities.
 """
 
-import numpy as np
-import astropy.units as u
 import matplotlib.pyplot as plt
+import numpy as np
 import scipy.optimize
 
 from ..phase import bound
@@ -45,9 +44,11 @@ def calibrate_obs(
     """
 
     chip = ctx.interferometer.chip
-    
+
     if chip.__class__.__name__ != "SuperKN":
-        raise NotImplementedError("Obstruction calibration is specifically implemented for the SuperKN architecture and its precise optical layout.")
+        raise NotImplementedError(
+            "Obstruction calibration is specifically implemented for the SuperKN architecture and its precise optical layout."
+        )
 
     input_attenuation_backup = chip.input_attenuation.copy()
     λ = ctx.interferometer.λ
@@ -69,7 +70,6 @@ def calibrate_obs(
             Δp = (chip.φ[p[1] - 1] - chip.φ[p[0] - 1]) % λ
 
         for i in range(n):
-
             if isinstance(p, list):
                 chip.φ[p[0] - 1] = x[i] * λ.unit
                 chip.φ[p[1] - 1] = (chip.φ[p[0] - 1] + Δp) % λ
@@ -80,25 +80,16 @@ def calibrate_obs(
             y[i] = outs[0] / total_photons
 
         def sin(x, x0):
-            return (
-                (np.sin((x - x0) / λ.value * 2 * np.pi) + 1) / 2 * (np.max(y) - np.min(y))
-                + np.min(y)
-            )
+            return (np.sin((x - x0) / λ.value * 2 * np.pi) + 1) / 2 * (np.max(y) - np.min(y)) + np.min(y)
 
         # Fit sin using scipy.optimize.minimize
-        popt = scipy.optimize.minimize(
-            lambda x0: np.sum((y - sin(x, x0)) ** 2), x0=[0], method="Nelder-Mead"
-        ).x
+        popt = scipy.optimize.minimize(lambda x0: np.sum((y - sin(x, x0)) ** 2), x0=[0], method="Nelder-Mead").x
 
         if isinstance(p, list):
-            chip.φ[p[0] - 1] = (
-                np.mod(popt[0] + λ.value / 4, λ.value) * λ.unit
-            ).to(chip.φ.unit)
+            chip.φ[p[0] - 1] = (np.mod(popt[0] + λ.value / 4, λ.value) * λ.unit).to(chip.φ.unit)
             chip.φ[p[1] - 1] = (chip.φ[p[0] - 1] + Δp) % λ
         else:
-            chip.φ[p - 1] = (
-                np.mod(popt[0] + λ.value / 4, λ.value) * λ.unit
-            ).to(chip.φ.unit)
+            chip.φ[p - 1] = (np.mod(popt[0] + λ.value / 4, λ.value) * λ.unit).to(chip.φ.unit)
 
         if plot:
             axs[plt_coords].set_title(rf"$|B(\phi{p})|$")
@@ -126,15 +117,10 @@ def calibrate_obs(
             y[i] = ker[m - 1]
 
         def sin(x, x0):
-            return (
-                (np.sin((x - x0) / λ.value * 2 * np.pi) + 1) / 2 * (np.max(y) - np.min(y))
-                + np.min(y)
-            )
+            return (np.sin((x - x0) / λ.value * 2 * np.pi) + 1) / 2 * (np.max(y) - np.min(y)) + np.min(y)
 
         # Fit sin using scipy.optimize.minimize
-        popt = scipy.optimize.minimize(
-            lambda x0: np.sum((y - sin(x, x0)) ** 2), x0=[0], method="Nelder-Mead"
-        ).x
+        popt = scipy.optimize.minimize(lambda x0: np.sum((y - sin(x, x0)) ** 2), x0=[0], method="Nelder-Mead").x
 
         chip.φ[p - 1] = (np.mod(popt[0], λ.value) * λ.unit).to(chip.φ.unit)
 
@@ -169,20 +155,13 @@ def calibrate_obs(
 
         # Model
         def sin(x, x0):
-            return (
-                (np.sin((x - x0) / λ.value * 2 * np.pi) + 1) / 2 * (np.max(y) - np.min(y))
-                + np.min(y)
-            )
+            return (np.sin((x - x0) / λ.value * 2 * np.pi) + 1) / 2 * (np.max(y) - np.min(y)) + np.min(y)
 
         # Fit sin using scipy.optimize.minimize
-        popt = scipy.optimize.minimize(
-            lambda x0: np.sum((y - sin(x, x0)) ** 2), x0=[0], method="Nelder-Mead"
-        ).x
+        popt = scipy.optimize.minimize(lambda x0: np.sum((y - sin(x, x0)) ** 2), x0=[0], method="Nelder-Mead").x
 
         # Update phase shift
-        chip.φ[p - 1] = (np.mod(popt[0] + λ.value / 4, λ.value) * λ.unit).to(
-            chip.φ.unit
-        )
+        chip.φ[p - 1] = (np.mod(popt[0] + λ.value / 4, λ.value) * λ.unit).to(chip.φ.unit)
 
         # Plotting
         if plot:
@@ -238,5 +217,6 @@ def calibrate_obs(
 
         if save_as:
             from ..utils import save_plot
+
             save_plot(save_as, "obstruction_calibration.png")
         plt.show()

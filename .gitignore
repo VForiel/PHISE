@@ -17,3 +17,7 @@ _build/
 
 # Generated files
 generated/
+# Scratchpad
+tmp/
+.pytest_cache/
+.ruff_cache/

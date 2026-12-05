@@ -1,5 +1,6 @@
 import numpy as np
 
+
 class MMI:
     """Multi-Mode Interferometer (MMI).
 
@@ -36,9 +37,9 @@ class MMI:
         try:
             value = np.array(value, dtype=complex)
         except Exception as e:
-            raise ValueError('Matrix must be convertible to a numpy array of complex numbers.') from e
+            raise ValueError("Matrix must be convertible to a numpy array of complex numbers.") from e
         if not np.allclose(value @ value.conj(), np.eye(value.shape[0])):
-            raise ValueError('Matrix must be unitary (UU* = I).')
+            raise ValueError("Matrix must be unitary (UU* = I).")
         self._matrix = value
 
     @property
@@ -61,7 +62,7 @@ class MMI:
             ValueError: If not a float-like value.
         """
         if not isinstance(value, (float, int)):
-            raise ValueError('λ0 must be a float.')
+            raise ValueError("λ0 must be a float.")
         self._λ0 = float(value)
 
     @property
@@ -84,7 +85,7 @@ class MMI:
             ValueError: If not a string.
         """
         if not isinstance(value, str):
-            raise ValueError('Name must be a string.')
+            raise ValueError("Name must be a string.")
         self._name = value
 
     def propagate(self, input_signal: np.ndarray, λ: float) -> np.ndarray:
@@ -102,6 +103,6 @@ class MMI:
         """
         input_signal = np.array(input_signal, dtype=complex)
         if input_signal.shape[0] != self.matrix.shape[0]:
-            raise ValueError('Input signal size must match the number of input ports of the MMI.')
+            raise ValueError("Input signal size must match the number of input ports of the MMI.")
         M = self.matrix * np.exp(1j * (λ - self.λ0) / self.λ0)
         return M @ input_signal

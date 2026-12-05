@@ -1,11 +1,12 @@
-import os
-import matplotlib.pyplot as plt
 from pathlib import Path
+
+import matplotlib.pyplot as plt
+
 
 def save_plot(save_as, default_name, fig=None):
     """
     Save a plot to a file.
-    
+
     Parameters
     ----------
     save_as : str
@@ -21,19 +22,19 @@ def save_plot(save_as, default_name, fig=None):
         return
 
     path = Path(save_as)
-    
+
     # Check if save_as has extension
-    if path.suffix.lower() in ['.png', '.jpg', '.jpeg', '.pdf', '.svg']:
+    if path.suffix.lower() in [".png", ".jpg", ".jpeg", ".pdf", ".svg"]:
         # It's a file path
         pass
     else:
         # It's a directory
         path = path / default_name
-        
+
     # Ensure directory exists
     path.parent.mkdir(parents=True, exist_ok=True)
-    
+
     if fig:
-        fig.savefig(path, bbox_inches='tight')
+        fig.savefig(path, bbox_inches="tight")
     else:
-        plt.savefig(path, bbox_inches='tight')
+        plt.savefig(path, bbox_inches="tight")

@@ -1,7 +1,9 @@
-import astropy.units as u
 from copy import deepcopy as copy
-from typing import Union
+
+import astropy.units as u
+
 from .companion import Companion
+
 
 class CompanionList(list):
     """Custom list to manage companions with type checking.
@@ -19,7 +21,7 @@ class CompanionList(list):
         else:
             for companion in companions:
                 if not isinstance(companion, Companion):
-                    raise TypeError('Only Companion objects can be added to CompanionList')
+                    raise TypeError("Only Companion objects can be added to CompanionList")
         super().__init__(companions)
 
     def append(self, companion: Companion):
@@ -32,7 +34,7 @@ class CompanionList(list):
             TypeError: If the item is not a Companion.
         """
         if not isinstance(companion, Companion):
-            raise TypeError('Only Companion objects can be added to CompanionList')
+            raise TypeError("Only Companion objects can be added to CompanionList")
         super().append(companion)
 
     def extend(self, companions):
@@ -46,12 +48,12 @@ class CompanionList(list):
         """
         for companion in companions:
             if not isinstance(companion, Companion):
-                raise TypeError('Only Companion objects can be added to CompanionList')
+                raise TypeError("Only Companion objects can be added to CompanionList")
         super().extend(companions)
 
     def __setitem__(self, index, companion: Companion):
         """Set an item after type checking.
-        
+
         Args:
             index (int): Index to set.
             companion (Companion): Companion to set.
@@ -59,7 +61,7 @@ class CompanionList(list):
         Raises:
             TypeError: If the item is not a Companion."""
         if not isinstance(companion, Companion):
-            raise TypeError('Only Companion objects can be assigned in CompanionList')
+            raise TypeError("Only Companion objects can be assigned in CompanionList")
         super().__setitem__(index, companion)
 
     def insert(self, index: int, companion: Companion):
@@ -67,14 +69,15 @@ class CompanionList(list):
 
         Args:
             index (int): Index to insert at.
-            companion (Companion): Companion to insert. 
+            companion (Companion): Companion to insert.
 
         Raises:
             TypeError: If the item is not a Companion.
         """
         if not isinstance(companion, Companion):
-            raise TypeError('Only Companion objects can be inserted in CompanionList')
+            raise TypeError("Only Companion objects can be inserted in CompanionList")
         super().insert(index, companion)
+
 
 class Target:
     """Target star with declination, spectral flux, and companions.
@@ -85,9 +88,16 @@ class Target:
         companions (list[Companion]): List of companions.
         name (str, optional): Target name (default: "Unnamed Target").
     """
-    __slots__ = ('_parent_ctx', '_f', '_f_unit', '_δ', '_δ_unit', '_companions', '_name')
 
-    def __init__(self, f: u.Quantity, δ: u.Quantity, companions: Union[list[Companion], CompanionList], name: str='Unnamed Target'):
+    __slots__ = ("_parent_ctx", "_f", "_f_unit", "_δ", "_δ_unit", "_companions", "_name")
+
+    def __init__(
+        self,
+        f: u.Quantity,
+        δ: u.Quantity,
+        companions: list[Companion] | CompanionList,
+        name: str = "Unnamed Target",
+    ):
         self._parent_ctx = None
         self.f = f
         self.δ = δ
@@ -96,13 +106,13 @@ class Target:
 
     def __str__(self) -> str:
         res = f'Target "{self.name}"\n'
-        res += f'  f: {self.f:.2g}\n'
-        res += f'  δ: {self.δ:.2g}\n'
-        res += f'  Companions:\n'
+        res += f"  f: {self.f:.2g}\n"
+        res += f"  δ: {self.δ:.2g}\n"
+        res += "  Companions:\n"
         lines = []
         for companion in self.companions:
-            lines += str(companion).split('\n')
-        res += f'    ' + '\n    '.join(lines)
+            lines += str(companion).split("\n")
+        res += "    " + "\n    ".join(lines)
         return res
 
     def __repr__(self) -> str:
@@ -129,11 +139,11 @@ class Target:
             ValueError: If not convertible to W/m^2/nm.
         """
         if not isinstance(f, u.Quantity):
-            raise TypeError('f must be an astropy Quantity')
+            raise TypeError("f must be an astropy Quantity")
         try:
-            new_f = f.to(u.W / u.m **2 / u.nm).value
+            new_f = f.to(u.W / u.m**2 / u.nm).value
         except u.UnitConversionError:
-            raise ValueError('f must be in spectral flux units (equivalent to W/m^2/nm)')
+            raise ValueError("f must be in spectral flux units (equivalent to W/m^2/nm)")
         self._f_unit = f.unit
         self._f = new_f
         if self.parent_ctx is not None:
@@ -160,11 +170,11 @@ class Target:
             ValueError: If not convertible to degrees.
         """
         if not isinstance(δ, u.Quantity):
-            raise TypeError('δ must be an astropy Quantity')
+            raise TypeError("δ must be an astropy Quantity")
         try:
             new_δ = δ.to(u.deg).value
         except u.UnitConversionError:
-            raise ValueError('δ must be in degrees')
+            raise ValueError("δ must be in degrees")
         self._δ_unit = δ.unit
         self._δ = new_δ
         if self.parent_ctx is not None:
@@ -189,12 +199,12 @@ class Target:
         Raises:
             TypeError: If the list contains non-``Companion`` items or is not iterable.
         """
-        if not all((isinstance(companion, Companion) for companion in companions)):
-            raise TypeError('`companions` must be a list of Companion objects.')
+        if not all(isinstance(companion, Companion) for companion in companions):
+            raise TypeError("`companions` must be a list of Companion objects.")
         try:
             companions = CompanionList(companions)
         except TypeError:
-            raise TypeError('companions must be a list of Companion or a CompanionList objects')
+            raise TypeError("companions must be a list of Companion or a CompanionList objects")
         self._companions = copy(companions)
         for companion in self._companions:
             companion._parent_target = self
@@ -219,7 +229,7 @@ class Target:
             TypeError: If not a string.
         """
         if not isinstance(name, str):
-            raise TypeError('name must be a string')
+            raise TypeError("name must be a string")
         self._name = name
 
     @property
@@ -238,4 +248,4 @@ class Target:
         Raises:
             AttributeError: Always raised.
         """
-        raise AttributeError('parent_ctx is read-only')
+        raise AttributeError("parent_ctx is read-only")

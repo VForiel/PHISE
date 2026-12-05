@@ -1,8 +1,9 @@
 """Signal utilities: formatting and photon flux."""
-import numpy as np
-import numba as nb
+
 import astropy.units as u
+import numpy as np
 from astropy import constants as const
+
 
 def as_str(signals: np.ndarray) -> str:
     """Return a compact text representation of a signal vector.
@@ -16,10 +17,13 @@ def as_str(signals: np.ndarray) -> str:
     Returns:
         Formatted string listing telescopes and their signals.
     """
-    res = ''
-    for (i, s) in enumerate(signals):
-        res += f' - Telescope {i}:   {np.abs(s):.2e} *exp(i* {np.angle(s) / np.pi:.2f} *pi)   ->   {np.abs(s) ** 2:.2e}\n'
+    res = ""
+    for i, s in enumerate(signals):
+        res += (
+            f" - Telescope {i}:   {np.abs(s):.2e} *exp(i* {np.angle(s) / np.pi:.2f} *pi)   ->   {np.abs(s) ** 2:.2e}\n"
+        )
     return res[:-1]
+
 
 def photon_flux(
     λ: u.Quantity,
@@ -46,6 +50,6 @@ def photon_flux(
     """
     h = const.h.to(u.J * u.s)
     c = const.c.to(u.m / u.s)
-    δν = c / λ ** 2 * Δλ
+    δν = c / λ**2 * Δλ
     e = h * c / λ
     return (f * a * δν * η * 10 ** (-m.value / 2.5) / e).to(1 / u.s)

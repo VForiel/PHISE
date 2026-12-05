@@ -14,9 +14,10 @@ class Telescope:
     Notes:
         Exceptions are raised by the setters if units are incorrect.
     """
-    __slots__ = ('_parent_interferometer', '_a', '_a_unit', '_r', '_r_unit', '_name')
 
-    def __init__(self, a: u.Quantity, r: u.Quantity, name: str = 'Unnamed Telescope'):
+    __slots__ = ("_parent_interferometer", "_a", "_a_unit", "_r", "_r_unit", "_name")
+
+    def __init__(self, a: u.Quantity, r: u.Quantity, name: str = "Unnamed Telescope"):
         self._parent_interferometer = None
         self.a = a
         self.r = r
@@ -24,7 +25,7 @@ class Telescope:
 
     def __str__(self) -> str:
         res = f'Telescope "{self.name}"\n'
-        res += f'  Area: {self.a:.2g}\n'
+        res += f"  Area: {self.a:.2g}\n"
         res += f"  Relative position: [{', '.join([f'{i:.2g}' for i in self.r.value])}] {self.r.unit}"
         return res
 
@@ -43,11 +44,11 @@ class Telescope:
     @a.setter
     def a(self, a: u.Quantity):
         if not isinstance(a, u.Quantity):
-            raise TypeError('a must be an astropy Quantity')
+            raise TypeError("a must be an astropy Quantity")
         try:
-            new_a = a.to(u.m ** 2).value
+            new_a = a.to(u.m**2).value
         except u.UnitConversionError:
-            raise ValueError('a must be in a surface area unit')
+            raise ValueError("a must be in a surface area unit")
         self._a_unit = a.unit
         self._a = new_a
         if self.parent_interferometer is not None:
@@ -65,13 +66,13 @@ class Telescope:
     @r.setter
     def r(self, r: u.Quantity):
         if not isinstance(r, u.Quantity):
-            raise TypeError('r must be an astropy Quantity')
+            raise TypeError("r must be an astropy Quantity")
         try:
             new_r = r.to(u.m).value
         except u.UnitConversionError:
-            raise ValueError('r must be in a length unit')
+            raise ValueError("r must be in a length unit")
         if r.shape != (2,):
-            raise ValueError('r must have a shape of (2,)')
+            raise ValueError("r must have a shape of (2,)")
         self._r_unit = r.unit
         self._r = new_r
         if self.parent_interferometer is not None:
@@ -89,7 +90,7 @@ class Telescope:
     @name.setter
     def name(self, name: str):
         if not isinstance(name, str):
-            raise TypeError('name must be a string')
+            raise TypeError("name must be a string")
         self._name = name
 
     @property
@@ -103,7 +104,7 @@ class Telescope:
 
     @parent_interferometer.setter
     def parent_interferometer(self, parent_interferometer):
-        raise ValueError('parent_interferometer is read-only')
+        raise ValueError("parent_interferometer is read-only")
 
 
 def get_VLTI_UTs() -> list[Telescope]:
@@ -113,14 +114,9 @@ def get_VLTI_UTs() -> list[Telescope]:
         list[Telescope]: Four `Telescope` objects positioned according to the
             standard UT configuration.
     """
-    r = np.array([
-        [0, 0],
-        [24.812, 50.837],
-        [54.840, 86.518],
-        [113.231, 64.334]
-    ]) * u.m
+    r = np.array([[0, 0], [24.812, 50.837], [54.840, 86.518], [113.231, 64.334]]) * u.m
     a = 4 * np.pi * (4 * u.m) ** 2
-    return [Telescope(a=a, r=pos, name=f'UT {i + 1}') for (i, pos) in enumerate(r)]
+    return [Telescope(a=a, r=pos, name=f"UT {i + 1}") for (i, pos) in enumerate(r)]
 
 
 def get_LIFE_telescopes() -> list[Telescope]:
@@ -131,4 +127,4 @@ def get_LIFE_telescopes() -> list[Telescope]:
     """
     r = np.array([[0, 0], [1, 0], [0, 6], [1, 6]]) * 100 * u.m
     a = np.pi * (2 * u.m) ** 2
-    return [Telescope(a=a, r=pos, name=f'LIFE telescope {i + 1}') for (i, pos) in enumerate(r)]
+    return [Telescope(a=a, r=pos, name=f"LIFE telescope {i + 1}") for (i, pos) in enumerate(r)]

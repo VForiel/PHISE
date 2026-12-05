@@ -4,9 +4,9 @@ This module provides genetic algorithm optimization for phase shifter tuning
 in kernel nulling interferometers (SuperKN architecture).
 """
 
-import numpy as np
 import astropy.units as u
 import matplotlib.pyplot as plt
+import numpy as np
 
 from ..phase import bound
 
@@ -46,22 +46,23 @@ def calibrate_gen(
 
     ctx.Δh = ctx.interferometer.camera.e.to(u.hour).value * u.hourangle
 
-    ψ = (
-        np.sqrt(ctx.pf.to(1 / ctx.interferometer.camera.e.unit).value)
-        * (1 + 0j)
-    )  # Perfectly cophased inputs
+    ψ = np.sqrt(ctx.pf.to(1 / ctx.interferometer.camera.e.unit).value) * (1 + 0j)  # Perfectly cophased inputs
     total_execpted_photons = np.sum(np.abs(ψ) ** 2)
 
     ε = 1e-6 * ctx.interferometer.λ.unit  # Minimum shift step size
 
     # Shifters that contribute to redirecting light to the bright output
-    if not hasattr(ctx.interferometer.chip, 'bright_shifters_indices'):
-        raise NotImplementedError('The current Chip architecture lacks bright_shifters_indices needed for Trial and Error calibration.')
+    if not hasattr(ctx.interferometer.chip, "bright_shifters_indices"):
+        raise NotImplementedError(
+            "The current Chip architecture lacks bright_shifters_indices needed for Trial and Error calibration."
+        )
     φb = ctx.interferometer.chip.bright_shifters_indices
 
     # Shifters that contribute to the symmetry of the dark outputs
-    if not hasattr(ctx.interferometer.chip, 'kernel_shifters_indices'):
-        raise NotImplementedError('The current Chip architecture lacks kernel_shifters_indices needed for Trial and Error calibration.')
+    if not hasattr(ctx.interferometer.chip, "kernel_shifters_indices"):
+        raise NotImplementedError(
+            "The current Chip architecture lacks kernel_shifters_indices needed for Trial and Error calibration."
+        )
     φk = ctx.interferometer.chip.kernel_shifters_indices
 
     # History of the optimization
@@ -73,7 +74,6 @@ def calibrate_gen(
 
     Δφ = ctx.interferometer.λ / 4
     while Δφ > ε:
-
         if verbose:
             print(f"--- New iteration --- Δφ={Δφ:.2e}")
 
@@ -97,16 +97,22 @@ def calibrate_gen(
             n_pos = np.sum(outs_pos[1:])
             n_neg = np.sum(outs_neg[1:])
             n_old = np.sum(outs_old[1:])
-            
+
             # Using the actual number of processed outputs
             k_old = (
-                1 / ctx.interferometer.chip.nb_processed_outputs * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_old)))
+                1
+                / ctx.interferometer.chip.nb_processed_outputs
+                * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_old)))
             )
             k_pos = (
-                1 / ctx.interferometer.chip.nb_processed_outputs * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_pos)))
+                1
+                / ctx.interferometer.chip.nb_processed_outputs
+                * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_pos)))
             )
             k_neg = (
-                1 / ctx.interferometer.chip.nb_processed_outputs * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_neg)))
+                1
+                / ctx.interferometer.chip.nb_processed_outputs
+                * np.sum(np.abs(ctx.interferometer.chip.process_outputs(outs_neg)))
             )
 
             # Save the history
@@ -147,7 +153,6 @@ def calibrate_gen(
     ctx.interferometer.chip.φ = bound(ctx.interferometer.chip.φ, ctx.interferometer.λ)
 
     if plot:
-
         shifters_history = np.array(shifters_history)
 
         _, axs = plt.subplots(2, 1, figsize=figsize, constrained_layout=True)
@@ -159,7 +164,7 @@ def calibrate_gen(
         axs[0].set_title("Performance of the Kernel-Nuller")
 
         for i in range(shifters_history.shape[1]):
-            axs[1].plot(shifters_history[:, i], label=f"Shifter {i+1}")
+            axs[1].plot(shifters_history[:, i], label=f"Shifter {i + 1}")
         axs[1].set_xlabel("Iterations")
         axs[1].set_ylabel("Phase shift")
         axs[1].set_yscale("linear")
@@ -168,6 +173,7 @@ def calibrate_gen(
 
         if save_as:
             from ..utils import save_plot
+
             save_plot(save_as, "genetic_calibration.png")
 
     return {

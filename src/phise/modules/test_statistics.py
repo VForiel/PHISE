@@ -4,17 +4,27 @@ This module provides simple statistics (mean, median, AUC of distances,
 etc.) as well as non-parametric tests (SciPy) to measure the separability
 between two data distributions.
 """
+
 from __future__ import annotations
 
-import numpy as np
 import matplotlib.pyplot as plt
-plt.rcParams['image.origin'] = 'lower'
+import numpy as np
+
+plt.rcParams["image.origin"] = "lower"
 from copy import deepcopy as copy
+
 import astropy.units as u
 from scipy import stats
 
 
-def get_vectors(ctx=None, nmc: int = 1000, size: int = 1000, progress_callback=None, flatten: bool = True, randomize_position: bool = False):
+def get_vectors(
+    ctx=None,
+    nmc: int = 1000,
+    size: int = 1000,
+    progress_callback=None,
+    flatten: bool = True,
+    randomize_position: bool = False,
+):
     """Generate two sets of statistic vectors under H0 and H1.
 
     This simulates observations with and without companion(s) to build
@@ -59,7 +69,7 @@ def get_vectors(ctx=None, nmc: int = 1000, size: int = 1000, progress_callback=N
 
     if ctx.target.companions == []:
         raise ValueError(
-            'No companions in the context. Please add companions to the context before generating vectors.'
+            "No companions in the context. Please add companions to the context before generating vectors."
         )
 
     ctx_h1 = copy(ctx)
@@ -76,8 +86,8 @@ def get_vectors(ctx=None, nmc: int = 1000, size: int = 1000, progress_callback=N
         if progress_callback:
             progress_callback(i / nmc)
         else:
-            print(f'⌛ Generating vectors... {round(i / nmc * 100, 2)}%', end='\r')
-        
+            print(f"⌛ Generating vectors... {round(i / nmc * 100, 2)}%", end="\r")
+
         for j in range(size):
             if randomize_position:
                 for c in ctx_h1.target.companions:
@@ -96,8 +106,8 @@ def get_vectors(ctx=None, nmc: int = 1000, size: int = 1000, progress_callback=N
     if progress_callback:
         progress_callback(1.0)
     else:
-        print('✅ Vectors generation complete')
-    
+        print("✅ Vectors generation complete")
+
     if flatten:
         return (np.concatenate(T0), np.concatenate(T1))
     else:
@@ -261,10 +271,10 @@ def full_sum(u, v):
 
 
 ALL_TESTS = {
-    'Mean': mean,
-    'Median': median,
-    'Kolmogorov-Smirnov': kolmogorov_smirnov,
-    'Cramer von Mises': cramer_von_mises,
-    'Flattening': flattening,
-    'Median of Abs': median_of_abs,
+    "Mean": mean,
+    "Median": median,
+    "Kolmogorov-Smirnov": kolmogorov_smirnov,
+    "Cramer von Mises": cramer_von_mises,
+    "Flattening": flattening,
+    "Median of Abs": median_of_abs,
 }

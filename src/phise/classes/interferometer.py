@@ -1,8 +1,11 @@
-from astropy import units as u
 from copy import deepcopy as copy
+
+from astropy import units as u
+
+from .camera import Camera
 from .chip import Chip
 from .telescope import Telescope
-from .camera import Camera
+
 
 class Interferometer:
     """Interferometer representation.
@@ -22,9 +25,36 @@ class Interferometer:
         camera (Camera): Associated camera.
         name (str, optional): Instrument name.
     """
-    __slots__ = ('_parent_ctx', '_l', '_l_unit', '_λ', '_λ_unit', '_Δλ', '_Δλ_unit', '_fov', '_fov_unit', '_η', '_telescopes', '_chip', '_camera', '_name')
 
-    def __init__(self, l: u.Quantity, λ: u.Quantity, Δλ: u.Quantity, fov: u.Quantity, η: float, telescopes: list[Telescope], chip: Chip, camera: Camera, name: str='Unnamed Interferometer'):
+    __slots__ = (
+        "_parent_ctx",
+        "_l",
+        "_l_unit",
+        "_λ",
+        "_λ_unit",
+        "_Δλ",
+        "_Δλ_unit",
+        "_fov",
+        "_fov_unit",
+        "_η",
+        "_telescopes",
+        "_chip",
+        "_camera",
+        "_name",
+    )
+
+    def __init__(
+        self,
+        l: u.Quantity,
+        λ: u.Quantity,
+        Δλ: u.Quantity,
+        fov: u.Quantity,
+        η: float,
+        telescopes: list[Telescope],
+        chip: Chip,
+        camera: Camera,
+        name: str = "Unnamed Interferometer",
+    ):
         self._parent_ctx = None
         self.l = l
         self.λ = λ
@@ -42,17 +72,17 @@ class Interferometer:
 
     def __str__(self) -> str:
         res = f'Interferometer "{self.name}"\n'
-        res += f'  Latitude: {self.l:.2g}\n'
-        res += f'  Central wavelength: {self.λ:.2g}\n'
-        res += f'  Bandwidth: {self.Δλ:.2g}\n'
-        res += f'  Field of view: {self.fov:.2g}\n'
-        res += f'  Telescopes:\n'
+        res += f"  Latitude: {self.l:.2g}\n"
+        res += f"  Central wavelength: {self.λ:.2g}\n"
+        res += f"  Bandwidth: {self.Δλ:.2g}\n"
+        res += f"  Field of view: {self.fov:.2g}\n"
+        res += "  Telescopes:\n"
         lines = []
         for telescope in self.telescopes:
-            lines += str(telescope).split('\n')
-        res += f'    ' + '\n    '.join(lines) + '\n'
-        res += f'  ' + '\n  '.join(str(self.chip).split('\n')) + '\n'
-        res += f'  ' + '\n  '.join(str(self.camera).split('\n'))
+            lines += str(telescope).split("\n")
+        res += "    " + "\n    ".join(lines) + "\n"
+        res += "  " + "\n  ".join(str(self.chip).split("\n")) + "\n"
+        res += "  " + "\n  ".join(str(self.camera).split("\n"))
         return res
 
     def __repr__(self) -> str:
@@ -60,18 +90,17 @@ class Interferometer:
 
     @property
     def l(self) -> u.Quantity:
-        """Latitude of the center of the telescope array.
-        """
+        """Latitude of the center of the telescope array."""
         return (self._l * u.deg).to(self._l_unit)
 
     @l.setter
     def l(self, l: u.Quantity):
         if not isinstance(l, u.Quantity):
-            raise TypeError('l must be an astropy Quantity')
+            raise TypeError("l must be an astropy Quantity")
         try:
             new_l = l.to(u.deg).value
         except u.UnitConversionError:
-            raise ValueError('l must be in degrees')
+            raise ValueError("l must be in degrees")
         self._l = new_l
         self._l_unit = l.unit
         if self.parent_ctx is not None:
@@ -79,18 +108,17 @@ class Interferometer:
 
     @property
     def λ(self) -> u.Quantity:
-        """Central wavelength
-        """
+        """Central wavelength"""
         return (self._λ * u.nm).to(self._λ_unit)
 
     @λ.setter
     def λ(self, λ: u.Quantity):
         if not isinstance(λ, u.Quantity):
-            raise TypeError('λ must be an astropy Quantity')
+            raise TypeError("λ must be an astropy Quantity")
         try:
             new_λ = λ.to(u.nm).value
         except u.UnitConversionError:
-            raise ValueError('λ must be in nanometers')
+            raise ValueError("λ must be in nanometers")
         self._λ = new_λ
         self._λ_unit = λ.unit
         if self.parent_ctx is not None:
@@ -98,8 +126,7 @@ class Interferometer:
 
     @property
     def Δλ(self) -> u.Quantity:
-        """Bandwidth
-        """
+        """Bandwidth"""
         return (self._Δλ * u.nm).to(self._Δλ_unit)
 
     # Set bandwidth
@@ -108,17 +135,17 @@ class Interferometer:
 
         # Check if it's a quantity
         if not isinstance(Δλ, u.Quantity):
-            raise TypeError('Δλ must be an astropy Quantity')
+            raise TypeError("Δλ must be an astropy Quantity")
 
         # Convert to nanometers
         try:
             new_Δλ = Δλ.to(u.nm).value
         except u.UnitConversionError:
-            raise ValueError('Δλ must be in nanometers')
+            raise ValueError("Δλ must be in nanometers")
 
         # Ensure it's positive
         if new_Δλ <= 0:
-            raise ValueError('Δλ must be positive')
+            raise ValueError("Δλ must be positive")
 
         # Update internal state
         self._Δλ = new_Δλ
@@ -136,11 +163,11 @@ class Interferometer:
     @fov.setter
     def fov(self, fov: u.Quantity):
         if not isinstance(fov, u.Quantity):
-            raise TypeError('fov must be an astropy Quantity')
+            raise TypeError("fov must be an astropy Quantity")
         try:
             new_fov = fov.to(u.mas).value
         except u.UnitConversionError:
-            raise ValueError('fov must be in milliarcseconds')
+            raise ValueError("fov must be in milliarcseconds")
         self._fov = new_fov
         self._fov_unit = fov.unit
 
@@ -152,9 +179,9 @@ class Interferometer:
     @telescopes.setter
     def telescopes(self, telescopes: list[Telescope]):
         if not isinstance(telescopes, list):
-            raise TypeError('telescopes must be a list')
-        if not all((isinstance(telescope, Telescope) for telescope in telescopes)):
-            raise TypeError('telescopes must be a list of Telescope objects')
+            raise TypeError("telescopes must be a list")
+        if not all(isinstance(telescope, Telescope) for telescope in telescopes):
+            raise TypeError("telescopes must be a list of Telescope objects")
         self._telescopes = copy(telescopes)
         for telescope in self._telescopes:
             telescope._parent_interferometer = self
@@ -167,7 +194,7 @@ class Interferometer:
     @chip.setter
     def chip(self, chip: Chip):
         if not isinstance(chip, Chip):
-            raise TypeError('chip must be a Chip object')
+            raise TypeError("chip must be a Chip object")
         self._chip = copy(chip)
         self._chip._parent_interferometer = self
 
@@ -179,7 +206,7 @@ class Interferometer:
     @camera.setter
     def camera(self, camera: Camera):
         if not isinstance(camera, Camera):
-            raise TypeError('camera must be a Camera object')
+            raise TypeError("camera must be a Camera object")
         self._camera = copy(camera)
         self._camera._parent_interferometer = self
 
@@ -191,7 +218,7 @@ class Interferometer:
     @name.setter
     def name(self, name: str):
         if not isinstance(name, str):
-            raise TypeError('name must be a string')
+            raise TypeError("name must be a string")
         self._name = name
 
     @property
@@ -202,7 +229,7 @@ class Interferometer:
     @parent_ctx.setter
     def parent_ctx(self, parent_ctx):
         if self._parent_ctx is not None:
-            raise AttributeError('parent_ctx is read-only')
+            raise AttributeError("parent_ctx is read-only")
         else:
             self._parent_ctx = parent_ctx
 
@@ -216,9 +243,9 @@ class Interferometer:
         try:
             η = float(η)
         except (ValueError, TypeError):
-            raise ValueError('η must be a float')
+            raise ValueError("η must be a float")
         if η < 0:
-            raise ValueError('η must be positive')
+            raise ValueError("η must be positive")
         self._η = η
         if self.parent_ctx is not None:
             self.parent_ctx._update_pf()

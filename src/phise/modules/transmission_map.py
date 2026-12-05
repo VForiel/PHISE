@@ -22,14 +22,13 @@ from __future__ import annotations
 from io import BytesIO
 from typing import TYPE_CHECKING
 
-import numpy as np
-import numba as nb
 import astropy.units as u
 import matplotlib.pyplot as plt
+import numba as nb
+import numpy as np
 
-from . import coordinates
-from . import utils
 from ..classes.archs import superkn as _superkn
+from . import coordinates, utils
 
 # Avoid circular imports: Context is imported only for type checking.
 if TYPE_CHECKING:
@@ -39,6 +38,7 @@ if TYPE_CHECKING:
 # =============================================================================
 # Low-level JIT helpers
 # =============================================================================
+
 
 @nb.njit()
 def get_unique_source_input_fields_jit(
@@ -79,9 +79,7 @@ def get_unique_source_input_fields_jit(
         Complex field amplitudes.
     """
 
-    assert len(a) == len(p), (
-        "Length of amplitudes (len(a)) must equal the number of telescopes (len(p))."
-    )
+    assert len(a) == len(p), "Length of amplitudes (len(a)) must equal the number of telescopes (len(p))."
 
     s = np.empty(p.shape[0], dtype=np.complex128)
 
@@ -168,9 +166,7 @@ def get_transmission_map_jit(
             θ = θ_map[x, y]
             ρ = ρ_map[x, y]
 
-            ψ = get_unique_source_input_fields_jit(
-                a=np.ones(4) / 4, ρ=ρ, θ=θ, λ=λ, p=p
-            )
+            ψ = get_unique_source_input_fields_jit(a=np.ones(4) / 4, ρ=ρ, θ=θ, λ=λ, p=p)
             raw_outs = np.abs(get_output_fields_fn(ψ, φ, σ, λ, λ0, output_order)) ** 2
 
             for i in range(nb_raw_outputs):
@@ -240,8 +236,8 @@ def get_analytical_transmission_map_jit(
 
     for x in range(N):
         for y in range(N):
-            θ = θ_map[x, y]   # Position angle [rad]
-            ρ = ρ_map[x, y]   # Angular separation [rad]
+            θ = θ_map[x, y]  # Position angle [rad]
+            ρ = ρ_map[x, y]  # Angular separation [rad]
 
             # Input phases from source position (rotated projection)
             φ = np.empty(4)
@@ -267,7 +263,8 @@ def get_analytical_transmission_map_jit(
 # High-level public API
 # =============================================================================
 
-def get_transmission_maps(ctx: "Context", N: int) -> tuple:
+
+def get_transmission_maps(ctx: Context, N: int) -> tuple:
     """Generate all kernel nuller transmission maps for a context.
 
     Parameters
@@ -302,7 +299,7 @@ def get_transmission_maps(ctx: "Context", N: int) -> tuple:
     )
 
 
-def get_transmission_map_gradient_norm(ctx: "Context", N: int) -> tuple:
+def get_transmission_map_gradient_norm(ctx: Context, N: int) -> tuple:
     """Compute the spatial gradient norm of each transmission map.
 
     The gradient highlights regions of rapid transmission variation, which
@@ -330,17 +327,17 @@ def get_transmission_map_gradient_norm(ctx: "Context", N: int) -> tuple:
 
     for i in range(ctx.interferometer.chip.nb_raw_outputs):
         dnx, dny = np.gradient(raw_out_maps[i])
-        raw_grad_maps[i] = np.sqrt(dnx ** 2 + dny ** 2)
+        raw_grad_maps[i] = np.sqrt(dnx**2 + dny**2)
 
     for i in range(ctx.interferometer.chip.nb_processed_outputs):
         ddx, ddy = np.gradient(processed_out_maps[i])
-        processed_grad_maps[i] = np.sqrt(ddx ** 2 + ddy ** 2)
+        processed_grad_maps[i] = np.sqrt(ddx**2 + ddy**2)
 
     return raw_grad_maps, processed_grad_maps
 
 
 def plot_transmission_maps(
-    ctx: "Context",
+    ctx: Context,
     N: int = 100,
     return_plot: bool = False,
     grad: bool = False,
@@ -396,7 +393,6 @@ def plot_transmission_maps(
     extent = (-fov.value / 2, fov.value / 2, -fov.value / 2, fov.value / 2)
 
     for i in range(nb_columns):
-
         if i >= nb_raw_outs:
             axs[0, i].axis("off")
         else:
@@ -434,10 +430,7 @@ def plot_transmission_maps(
 
     # Build throughput summary string
     transmissions = ""
-    companions = (
-        [Companion(name=ctx.target.name + " Star", c=1, θ=0 * u.deg, ρ=0 * u.mas)]
-        + ctx.target.companions
-    )
+    companions = [Companion(name=ctx.target.name + " Star", c=1, θ=0 * u.deg, ρ=0 * u.mas)] + ctx.target.companions
     for c in companions:
         θ = c.θ.to(u.rad)
         ρ = c.ρ.to(u.rad)
@@ -463,7 +456,7 @@ def plot_transmission_maps(
         transmissions += (
             ",   ".join(
                 [
-                    f"{ctx.interferometer.chip._raw_output_labels[o]}: {raw_outs[o]*100:.2f}%"
+                    f"{ctx.interferometer.chip._raw_output_labels[o]}: {raw_outs[o] * 100:.2f}%"
                     for o in range(nb_raw_outs)
                 ]
             )
@@ -471,7 +464,7 @@ def plot_transmission_maps(
         )
         transmissions += ",   ".join(
             [
-                f"{ctx.interferometer.chip._processed_output_labels[o]}: {processed_outs[o]*100:.2f}%"
+                f"{ctx.interferometer.chip._processed_output_labels[o]}: {processed_outs[o] * 100:.2f}%"
                 for o in range(nb_processed_outs)
             ]
         )
@@ -490,7 +483,7 @@ def plot_transmission_maps(
 
 
 def plot_analytical_transmission_maps(
-    ctx: "Context",
+    ctx: Context,
     N: int,
     return_plot: bool = False,
     save_as=None,
@@ -526,9 +519,7 @@ def plot_analytical_transmission_maps(
     λ = ctx.interferometer.λ.to(u.m).value
     fov = ctx.interferometer.fov
 
-    bright_map, dark_maps, kernel_maps = get_analytical_transmission_map_jit(
-        N=N, p=p, λ=λ, fov=fov
-    )
+    bright_map, dark_maps, kernel_maps = get_analytical_transmission_map_jit(N=N, p=p, λ=λ, fov=fov)
 
     # Companion overlay positions
     companions_pos = []
@@ -543,15 +534,27 @@ def plot_analytical_transmission_maps(
 
     labels = [
         "Bright",
-        "Dark 1", "Dark 2", "Dark 3", "Dark 4",
-        "Dark 5", "Dark 6",
-        "Kernel 1", "Kernel 2", "Kernel 3",
+        "Dark 1",
+        "Dark 2",
+        "Dark 3",
+        "Dark 4",
+        "Dark 5",
+        "Dark 6",
+        "Kernel 1",
+        "Kernel 2",
+        "Kernel 3",
     ]
     maps = [
         bright_map,
-        dark_maps[0], dark_maps[1], dark_maps[2], dark_maps[3],
-        dark_maps[4], dark_maps[5],
-        kernel_maps[0], kernel_maps[1], kernel_maps[2],
+        dark_maps[0],
+        dark_maps[1],
+        dark_maps[2],
+        dark_maps[3],
+        dark_maps[4],
+        dark_maps[5],
+        kernel_maps[0],
+        kernel_maps[1],
+        kernel_maps[2],
     ]
     cmaps = ["hot"] + ["gray"] * 6 + ["bwr"] * 3
 
@@ -571,10 +574,7 @@ def plot_analytical_transmission_maps(
 
     # Throughput summary
     transmissions = ""
-    companions = (
-        [Companion(name=ctx.target.name + " Star", c=1, θ=0 * u.deg, ρ=0 * u.mas)]
-        + ctx.target.companions
-    )
+    companions = [Companion(name=ctx.target.name + " Star", c=1, θ=0 * u.deg, ρ=0 * u.mas)] + ctx.target.companions
 
     for c in companions:
         θ = c.θ.to(u.rad).value
@@ -596,11 +596,9 @@ def plot_analytical_transmission_maps(
         transmissions += f"\n{c.name} analytical throughputs:"
         transmissions += "</h1>" if return_plot else "\n----------" + linebreak
 
-        transmissions += f"Bright: {b*100:.2f}%" + linebreak
-        transmissions += (
-            ", ".join([f"D{i+1}: {val*100:.2f}%" for i, val in enumerate(d)]) + linebreak
-        )
-        transmissions += ", ".join([f"K{i+1}: {val*100:.2f}%" for i, val in enumerate(k)]) + linebreak
+        transmissions += f"Bright: {b * 100:.2f}%" + linebreak
+        transmissions += ", ".join([f"D{i + 1}: {val * 100:.2f}%" for i, val in enumerate(d)]) + linebreak
+        transmissions += ", ".join([f"K{i + 1}: {val * 100:.2f}%" for i, val in enumerate(k)]) + linebreak
 
     if save_as:
         utils.save_plot(save_as, "analytical_transmission_maps.png")

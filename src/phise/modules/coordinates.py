@@ -6,15 +6,18 @@ of view, plus conversion helpers between (θ, ρ) and (u, v).
 
 Docstrings follow the Google style (compatible with Sphinx Napoleon).
 """
-import numpy as np
-import numba as nb
+
 import astropy.units as u
 import matplotlib.pyplot as plt
+import numba as nb
+import numpy as np
+
 try:
-    plt.rcParams['image.origin'] = 'lower'
+    plt.rcParams["image.origin"] = "lower"
 except Exception:
     # Some mocked matplotlib backends or minimal stubs may not accept assignments
     pass
+
 
 @nb.njit()
 def get_maps_jit(N: int, fov: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -33,12 +36,13 @@ def get_maps_jit(N: int, fov: float) -> tuple[np.ndarray, np.ndarray, np.ndarray
     """
     x_map = np.zeros((N, N))
     y_map = np.zeros((N, N))
-    for (i, v) in enumerate(np.linspace(-1, 1, N)):
+    for i, v in enumerate(np.linspace(-1, 1, N)):
         x_map[:, i] = v
         y_map[i, :] = v
-    ρ_map = np.sqrt(x_map ** 2 + y_map ** 2) * fov / 2
+    ρ_map = np.sqrt(x_map**2 + y_map**2) * fov / 2
     θ_map = np.arctan2(y_map, x_map) % (2 * np.pi)
     return x_map, y_map, θ_map, ρ_map
+
 
 def get_maps(N: int, fov: u.Quantity) -> tuple[np.ndarray, np.ndarray, u.Quantity, u.Quantity]:
     """Generate (u, v), θ and ρ maps with units handling.
@@ -61,6 +65,7 @@ def get_maps(N: int, fov: u.Quantity) -> tuple[np.ndarray, np.ndarray, u.Quantit
     ρ_map *= fov.unit
     return x_map, y_map, θ_map, ρ_map
 
+
 def plot_uv_map(extent: tuple[float, float, float, float]):
     """Display u, v, ρ and θ maps for a quick visual inspection.
 
@@ -77,27 +82,28 @@ def plot_uv_map(extent: tuple[float, float, float, float]):
     """
     (x, y, θ, ρ) = get_maps()
     (_, axs) = plt.subplots(2, 2, figsize=(13, 10))
-    im = axs[0, 0].imshow(x, extent=extent, cmap='viridis')
-    axs[0, 0].set_title('U map (px)')
-    axs[0, 0].set_xlabel('U')
-    axs[0, 0].set_ylabel('V')
+    im = axs[0, 0].imshow(x, extent=extent, cmap="viridis")
+    axs[0, 0].set_title("U map (px)")
+    axs[0, 0].set_xlabel("U")
+    axs[0, 0].set_ylabel("V")
     plt.colorbar(im, ax=axs[0, 0])
-    im = axs[0, 1].imshow(y, extent=extent, cmap='viridis')
-    axs[0, 1].set_title('V map (px)')
-    axs[0, 1].set_xlabel('U')
-    axs[0, 1].set_ylabel('V')
+    im = axs[0, 1].imshow(y, extent=extent, cmap="viridis")
+    axs[0, 1].set_title("V map (px)")
+    axs[0, 1].set_xlabel("U")
+    axs[0, 1].set_ylabel("V")
     plt.colorbar(im, ax=axs[0, 1])
-    im = axs[1, 0].imshow(ρ.value, extent=extent, cmap='viridis')
-    axs[1, 0].set_title(f'Theta map ({ρ.unit})')
-    axs[1, 0].set_xlabel('U')
-    axs[1, 0].set_ylabel('V')
+    im = axs[1, 0].imshow(ρ.value, extent=extent, cmap="viridis")
+    axs[1, 0].set_title(f"Theta map ({ρ.unit})")
+    axs[1, 0].set_xlabel("U")
+    axs[1, 0].set_ylabel("V")
     plt.colorbar(im, ax=axs[1, 0])
-    im = axs[1, 1].imshow(θ.value, extent=extent, cmap='viridis')
-    axs[1, 1].set_title(f'Alpha map ({θ.unit})')
-    axs[1, 1].set_xlabel('U')
-    axs[1, 1].set_ylabel('V')
+    im = axs[1, 1].imshow(θ.value, extent=extent, cmap="viridis")
+    axs[1, 1].set_title(f"Alpha map ({θ.unit})")
+    axs[1, 1].set_xlabel("U")
+    axs[1, 1].set_ylabel("V")
     plt.colorbar(im, ax=axs[1, 1])
     plt.show()
+
 
 def ρθ_to_xy(ρ: u.Quantity, θ: u.Quantity, fov: u.Quantity) -> tuple[u.Quantity, u.Quantity]:
     """Convert (θ, ρ) to Cartesian coordinates (u, v) with units.
@@ -115,6 +121,7 @@ def ρθ_to_xy(ρ: u.Quantity, θ: u.Quantity, fov: u.Quantity) -> tuple[u.Quant
     ρ = ρ.to(u.rad).value
     fov = fov.to(u.rad).value
     return ρθ_to_xy_jit(ρ=ρ, θ=θ, fov=fov)
+
 
 @nb.njit()
 def ρθ_to_xy_jit(ρ: float, θ: float, fov: float) -> tuple[float, float]:

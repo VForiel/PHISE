@@ -1,13 +1,25 @@
-import numpy as np
-import matplotlib.pyplot as plt
-import astropy.units as u
 from copy import deepcopy as copy
 
-#==============================================================================
-# Work In Progress
-#==============================================================================
+import astropy.units as u
+import matplotlib.pyplot as plt
+import numpy as np
 
-def plot_detection_capability(ctx, resolution=1000, samples=100, c_min=1e-8, c_max=1e-1, r_min=1*u.mas, r_max=10*u.mas, stat_raw=np.median, stat_processed=np.median):
+# ==============================================================================
+# Work In Progress
+# ==============================================================================
+
+
+def plot_detection_capability(
+    ctx,
+    resolution=1000,
+    samples=100,
+    c_min=1e-8,
+    c_max=1e-1,
+    r_min=1 * u.mas,
+    r_max=10 * u.mas,
+    stat_raw=np.median,
+    stat_processed=np.median,
+):
     """Plot the detection capability curve for a given context.
 
     Args:
@@ -27,10 +39,8 @@ def plot_detection_capability(ctx, resolution=1000, samples=100, c_min=1e-8, c_m
 
     # Forcing context to have only one companion
     ctx_h0.target.companions = []
-    ctx_h1.target.companions = [
-        phise.Companion(c=c_min, ρ=r_min, θ=0*u.deg, name='Test Companion')
-    ]
-    
+    ctx_h1.target.companions = [phise.Companion(c=c_min, ρ=r_min, θ=0 * u.deg, name="Test Companion")]
+
     # Generate contrast and separation axis
     contrast_ramp = np.logspace(np.log10(c_min), np.log10(c_max), resolution)
     separation_ramp = np.linspace(r_min.to(u.mas).value, r_max.to(u.mas).value, resolution) * u.mas
@@ -38,7 +48,7 @@ def plot_detection_capability(ctx, resolution=1000, samples=100, c_min=1e-8, c_m
     # Maps declaration (one for each raw output, one for each processed output, and one for the total (best of each output))
     n_maps = ctx.chip.nb_raw_outputs + ctx.chip.nb_processed_outputs + 1
     maps = np.empty((n_maps, resolution, resolution))
-    fig, axs = plt.subplots(1, n_maps, figsize=(5*n_maps, 5))
+    fig, axs = plt.subplots(1, n_maps, figsize=(5 * n_maps, 5))
 
     for i, ρ in enumerate(separation_ramp):
         for j, c in enumerate(contrast_ramp):
@@ -55,5 +65,5 @@ def plot_detection_capability(ctx, resolution=1000, samples=100, c_min=1e-8, c_m
 
             # Fill maps with the chosen statistic of the distributions
             maps[0, i, j] = stat_raw(raw_outputs)
-            maps[1:1+ctx.chip.nb_raw_outputs, i, j] = stat_raw(raw_outputs, axis=0)
-            maps[1+ctx.chip.nb_raw_outputs:, i, j] = stat_processed(processed_outputs, axis=0)
+            maps[1 : 1 + ctx.chip.nb_raw_outputs, i, j] = stat_raw(raw_outputs, axis=0)
+            maps[1 + ctx.chip.nb_raw_outputs :, i, j] = stat_processed(processed_outputs, axis=0)

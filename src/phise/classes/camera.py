@@ -1,19 +1,20 @@
 from __future__ import annotations
 
+import math
 from numbers import Integral
 from typing import TYPE_CHECKING
 
 import astropy.units as u
-import math
 import numba as nb
 import numpy as np
 
 if TYPE_CHECKING:
     from .interferometer import Interferometer
 
-#==============================================================================
+# ==============================================================================
 # Numba accelerated functions
-#==============================================================================
+# ==============================================================================
+
 
 @nb.njit(cache=True)
 def _get_flux_jit(
@@ -27,22 +28,25 @@ def _get_flux_jit(
     gain: float = 1.0,
     resolution: int = 1,
     spot_size: float = 1.0,
-    dark:np.ndarray = None,
+    dark: np.ndarray = None,
 ) -> int:
 
-    return np.sum(_get_image_jit(
-        psi=psi,
-        e=e,
-        ideal=ideal,
-        qe=qe,
-        dc=dc,
-        ron=ron,
-        fwc=fwc,
-        gain=gain,
-        resolution=resolution,
-        spot_size=spot_size,
-        dark=dark,
-    ))
+    return np.sum(
+        _get_image_jit(
+            psi=psi,
+            e=e,
+            ideal=ideal,
+            qe=qe,
+            dc=dc,
+            ron=ron,
+            fwc=fwc,
+            gain=gain,
+            resolution=resolution,
+            spot_size=spot_size,
+            dark=dark,
+        )
+    )
+
 
 @nb.njit(cache=True)
 def _get_image_jit(
@@ -56,7 +60,7 @@ def _get_image_jit(
     gain: float = 1.0,
     resolution: int = 1,
     spot_size: float = 1.0,
-    dark:np.ndarray = None,
+    dark: np.ndarray = None,
 ) -> np.ndarray:
     """Numba-accelerated scalar detector model used for the 1-pixel fast path."""
 
@@ -65,18 +69,16 @@ def _get_image_jit(
     image = _get_spot_profile(resolution, spot_size, flux)
 
     if not ideal:
-
         # Apply quantum efficiency
         image *= qe
 
         for i in range(resolution):
             for j in range(resolution):
-
                 # Photon noise
-                if image[i,j] <= 2000000000.0:
-                    image[i,j] = np.random.poisson(image[i,j])
-                else: # Avoid overflow with Poisson method at high flux
-                    image[i, j] = int(image[i,j] + np.random.normal(0.0, np.sqrt(image[i, j])))
+                if image[i, j] <= 2000000000.0:
+                    image[i, j] = np.random.poisson(image[i, j])
+                else:  # Avoid overflow with Poisson method at high flux
+                    image[i, j] = int(image[i, j] + np.random.normal(0.0, np.sqrt(image[i, j])))
 
                 # Dark current noise
                 dark_current = np.random.poisson(dc * e)
@@ -85,17 +87,18 @@ def _get_image_jit(
                 readout_noise = np.random.normal(0.0, ron)
 
                 # Total photo-electrons
-                image[i,j] = image[i,j] + readout_noise + dark_current
+                image[i, j] = image[i, j] + readout_noise + dark_current
 
                 if image[i, j] > fwc:
                     image[i, j] = fwc
 
-                image[i,j] = np.rint(image[i,j] / gain)
+                image[i, j] = np.rint(image[i, j] / gain)
 
                 if dark is not None:
-                    image[i,j] = image[i,j] - dark[i, j]
+                    image[i, j] = image[i, j] - dark[i, j]
 
     return image
+
 
 @nb.njit(cache=True)
 def _flux_to_amplitude(flux: float, sigma_x: float, sigma_y: float) -> float:
@@ -112,6 +115,7 @@ def _flux_to_amplitude(flux: float, sigma_x: float, sigma_y: float) -> float:
 
     return flux / (2.0 * math.pi * sigma_x * sigma_y)
 
+
 @nb.njit(cache=True)
 def _get_spot_profile(
     resolution: int,
@@ -123,7 +127,7 @@ def _get_spot_profile(
     x = np.zeros((resolution, resolution))
     y = np.zeros((resolution, resolution))
     for i in range(resolution):
-        x[i, :] = np.arange(resolution) - (resolution - 1) / 2 
+        x[i, :] = np.arange(resolution) - (resolution - 1) / 2
         y[:, i] = np.arange(resolution) - (resolution - 1) / 2
 
     σ = spot_size
@@ -131,9 +135,11 @@ def _get_spot_profile(
 
     return a * np.exp(-0.5 * ((x / σ) ** 2 + (y / σ) ** 2))
 
-#==============================================================================
+
+# ==============================================================================
 # Camera class
-#==============================================================================
+# ==============================================================================
+
 
 class Camera:
     """Virtual camera used to simulate photon detection.
@@ -158,29 +164,29 @@ class Camera:
     """
 
     __slots__ = (
-        '_parent_interferometer',
-        '_e',
-        '_e_unit',
-        '_name',
-        '_ideal',
-        '_ron',
-        '_dc',
-        '_fwc',
-        '_qe',
-        '_gain',
-        '_resolution',
-        '_spot_size',
-        '_hdr',
-        '_dark',
-        '_hdr_darks',
-        '_update_dark_on_change',
+        "_parent_interferometer",
+        "_e",
+        "_e_unit",
+        "_name",
+        "_ideal",
+        "_ron",
+        "_dc",
+        "_fwc",
+        "_qe",
+        "_gain",
+        "_resolution",
+        "_spot_size",
+        "_hdr",
+        "_dark",
+        "_hdr_darks",
+        "_update_dark_on_change",
     )
 
     def __init__(
         self,
         e: u.Quantity = 1 * u.s,
         ideal: bool = False,
-        name: str = 'Unnamed Camera',
+        name: str = "Unnamed Camera",
         ron: float = 10.0,
         dc: float = 100.0,
         fwc: float = math.inf,
@@ -190,8 +196,7 @@ class Camera:
         spot_size: float = 1.0,
         hdr: list[float] = None,
     ):
-        
-        
+
         self._update_dark_on_change = False
 
         self._parent_interferometer = None
@@ -216,9 +221,11 @@ class Camera:
 
     def __str__(self) -> str:
         res = f'Camera "{self.name}"\n'
-        res += f'  Exposure time: {self.e:.2g}\n'
-        res += f'  QE: {(self.qe * 100):.2g}% | RON: {self.ron:.2g} e- | DC: {self.dc:.2g} e-/s | Gain: {self.gain:.2g} e-/ADU\n'
-        res += f'  Resolution: {self.resolution} px | Spot size: {self.spot_size} px | HDR: {self.hdr} * exposure time\n'
+        res += f"  Exposure time: {self.e:.2g}\n"
+        res += f"  QE: {(self.qe * 100):.2g}% | RON: {self.ron:.2g} e- | DC: {self.dc:.2g} e-/s | Gain: {self.gain:.2g} e-/ADU\n"
+        res += (
+            f"  Resolution: {self.resolution} px | Spot size: {self.spot_size} px | HDR: {self.hdr} * exposure time\n"
+        )
         return res
 
     def __repr__(self) -> str:
@@ -236,18 +243,20 @@ class Camera:
         """Set the exposure time."""
 
         if not isinstance(e, u.Quantity):
-            raise TypeError('e must be an astropy Quantity')
+            raise TypeError("e must be an astropy Quantity")
         try:
             e_val = e.to(u.s).value
         except u.UnitConversionError:
-            raise ValueError('e must be in a time unit')
+            raise ValueError("e must be in a time unit")
         if e_val <= 0:
-            raise ValueError('e must be positive')
+            raise ValueError("e must be positive")
 
         # Check if the camera if not totally saturated by the dark current. Show a warning if the requested exposure time is above the dark saturation time (fwc/dc), which means that the dark current will saturate the camera even in the absence of any light.
         max_e = self.fwc / self.dc
         if e_val > max_e:
-            print(f"⚠️ Warning: The requested exposure time {e_val:.2g} is above the dark saturation time {max_e:.2g}. The camera will be saturated by the dark current even in the absence of any light.")
+            print(
+                f"⚠️ Warning: The requested exposure time {e_val:.2g} is above the dark saturation time {max_e:.2g}. The camera will be saturated by the dark current even in the absence of any light."
+            )
 
         self._e_unit = e.unit
         self._e = e_val
@@ -262,7 +271,7 @@ class Camera:
 
     @parent_interferometer.setter
     def parent_interferometer(self, _):
-        raise ValueError('parent_interferometer is read-only')
+        raise ValueError("parent_interferometer is read-only")
 
     @property
     def ideal(self) -> bool:
@@ -273,7 +282,7 @@ class Camera:
     @ideal.setter
     def ideal(self, ideal: bool):
         if not isinstance(ideal, bool):
-            raise TypeError('ideal must be a boolean')
+            raise TypeError("ideal must be a boolean")
         self._ideal = ideal
 
     @property
@@ -285,7 +294,7 @@ class Camera:
     @name.setter
     def name(self, name: str):
         if not isinstance(name, str):
-            raise TypeError('name must be a string')
+            raise TypeError("name must be a string")
         self._name = name
 
     @property
@@ -352,10 +361,10 @@ class Camera:
     @resolution.setter
     def resolution(self, resolution: int):
         if not isinstance(resolution, Integral) or isinstance(resolution, bool):
-            raise TypeError('resolution must be an integer')
+            raise TypeError("resolution must be an integer")
         resolution = int(resolution)
         if resolution < 1:
-            raise ValueError('resolution must be positive')
+            raise ValueError("resolution must be positive")
         self._resolution = resolution
         if self._update_dark_on_change:
             self.update_all_darks()
@@ -368,12 +377,12 @@ class Camera:
     @spot_size.setter
     def spot_size(self, spot_size: float):
         if not isinstance(spot_size, (int, float)):
-            raise TypeError('spot_size must be a number')
+            raise TypeError("spot_size must be a number")
         if spot_size <= 0:
-            raise ValueError('spot_size must be positive')
+            raise ValueError("spot_size must be positive")
         self._spot_size = float(spot_size)
         if self._update_dark_on_change:
-            self.update_all_darks() 
+            self.update_all_darks()
 
     @property
     def hdr(self) -> bool:
@@ -383,19 +392,19 @@ class Camera:
     @hdr.setter
     def hdr(self, hdr: list[float]):
         if not isinstance(hdr, list):
-            raise TypeError('hdr must be a list of floats')
+            raise TypeError("hdr must be a list of floats")
         for val in hdr:
             if not isinstance(val, (int, float)):
-                raise TypeError('hdr must be a list of floats')
+                raise TypeError("hdr must be a list of floats")
             if val <= 0:
-                raise ValueError('hdr values must be positive')
+                raise ValueError("hdr values must be positive")
         self._hdr = [float(val) for val in hdr]
         if self._update_dark_on_change:
             self.update_all_darks()
 
     # Public methods ----------------------------------------------------------
 
-    def take_dark(self, N:int = 1000, e: u.Quantity = None) -> np.ndarray:
+    def take_dark(self, N: int = 1000, e: u.Quantity = None) -> np.ndarray:
         """Estimate the master dark frame at a given exposure time.
 
         Dark acquisition must bypass current dark subtraction, otherwise the
@@ -405,7 +414,7 @@ class Camera:
         if e is None:
             e = self.e
         if not isinstance(e, u.Quantity):
-            raise TypeError('e must be an astropy Quantity')
+            raise TypeError("e must be an astropy Quantity")
 
         e_seconds = e.to(u.s).value
         darks = np.empty((N, self.resolution, self.resolution))

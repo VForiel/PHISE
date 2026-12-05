@@ -1,8 +1,11 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING
+
 if TYPE_CHECKING:
     from target import Target
 from astropy import units as u
+
 
 class Companion:
     """Point-like astronomical companion.
@@ -18,9 +21,9 @@ class Companion:
         ValueError: If invalid physical values are supplied (e.g., negative contrast).
     """
 
-    __slots__ = ('_parent_target', '_c', '_ρ', '_ρ_unit', '_θ', '_θ_unit', '_name')
+    __slots__ = ("_parent_target", "_c", "_ρ", "_ρ_unit", "_θ", "_θ_unit", "_name")
 
-    def __init__(self, c: float, ρ: u.Quantity, θ: u.Quantity, name: str = 'Unnamed Companion'):
+    def __init__(self, c: float, ρ: u.Quantity, θ: u.Quantity, name: str = "Unnamed Companion"):
         self._parent_target = None
         self.ρ = ρ
         self.θ = θ
@@ -32,9 +35,9 @@ class Companion:
 
     def __str__(self) -> str:
         res = f'Companion "{self.name}"\n'
-        res += f'  Contrast: {self.c:.2g}\n'
-        res += f'  Angular separation: {self.ρ:.2g}\n'
-        res += f'  Parallactic angle: {self.θ:.2g}'
+        res += f"  Contrast: {self.c:.2g}\n"
+        res += f"  Angular separation: {self.ρ:.2g}\n"
+        res += f"  Parallactic angle: {self.θ:.2g}"
         return res
 
     @property
@@ -54,9 +57,9 @@ class Companion:
             c (float): Contrast (>= 0). Raises ``TypeError`` if not int/float.
         """
         if not isinstance(c, (int, float)):
-            raise TypeError('c must be a float')
+            raise TypeError("c must be a float")
         if c < 0:
-            raise ValueError('c must be positive')
+            raise ValueError("c must be positive")
         self._c = float(c)
 
     @property
@@ -76,11 +79,11 @@ class Companion:
             ρ (u.Quantity): Angle quantity (e.g., ``100 * u.mas`` or ``0.1 * u.arcsec``).
         """
         if not isinstance(ρ, u.Quantity):
-            raise TypeError('ρ must be an astropy Quantity')
+            raise TypeError("ρ must be an astropy Quantity")
         try:
             new_ρ = ρ.to(u.mas).value
         except u.UnitConversionError:
-            raise ValueError('ρ must be an angle')
+            raise ValueError("ρ must be an angle")
         self._ρ_unit = ρ.unit
         self._ρ = new_ρ
 
@@ -101,11 +104,11 @@ class Companion:
             θ (u.Quantity): Angle quantity (e.g., ``0.1 * u.rad`` or ``10 * u.deg``).
         """
         if not isinstance(θ, u.Quantity):
-            raise TypeError('θ must be an astropy Quantity')
+            raise TypeError("θ must be an astropy Quantity")
         try:
             new_θ = θ.to(u.rad).value
         except u.UnitConversionError:
-            raise ValueError('θ must be an angle')
+            raise ValueError("θ must be an angle")
         self._θ_unit = θ.unit
         self._θ = new_θ
 
@@ -124,7 +127,7 @@ class Companion:
         Raises:
             ValueError: Always raised; property is read-only.
         """
-        raise ValueError('parent_target is read-only')
+        raise ValueError("parent_target is read-only")
 
     @property
     def name(self) -> str:
@@ -143,5 +146,5 @@ class Companion:
             name (str): Human-readable name.
         """
         if not isinstance(name, str):
-            raise TypeError('name must be a string')
+            raise TypeError("name must be a string")
         self._name = name

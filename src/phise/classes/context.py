@@ -1,44 +1,49 @@
-import numpy as np
 import math
-import astropy.units as u
-import astropy.constants as const
-import numba as nb
 from copy import deepcopy as copy
-import matplotlib.pyplot as plt
 
-from . import telescope
-from .camera import Camera
+import astropy.constants as const
+import astropy.units as u
+import matplotlib.pyplot as plt
+import numba as nb
+import numpy as np
+
 try:
     import matplotlib.pyplot as plt
+
     from phise.modules import utils
 except ImportError:
     pass
     try:
-        plt.rcParams['image.origin'] = 'lower'
+        plt.rcParams["image.origin"] = "lower"
     except Exception:
         pass
 except Exception:
     plt = None
 from io import BytesIO
-from scipy.optimize import curve_fit
-import scipy
 
-# Internal libs
-from .interferometer import Interferometer
-from .target import Target
-from .companion import Companion
-from ..modules import coordinates
-from ..modules import signals
 from ..modules import phase
 from ..modules.calibration import calibrate_gen as _calibrate_gen
 from ..modules.calibration import calibrate_obs as _calibrate_obs
 from ..modules.transmission_map import (
-    get_unique_source_input_fields_jit,
-    get_transmission_maps as _get_transmission_maps,
     get_transmission_map_gradient_norm as _get_transmission_map_gradient_norm,
-    plot_transmission_maps as _plot_transmission_maps,
+)
+from ..modules.transmission_map import (
+    get_transmission_maps as _get_transmission_maps,
+)
+from ..modules.transmission_map import (
+    get_unique_source_input_fields_jit,
+)
+from ..modules.transmission_map import (
     plot_analytical_transmission_maps as _plot_analytical_transmission_maps,
 )
+from ..modules.transmission_map import (
+    plot_transmission_maps as _plot_transmission_maps,
+)
+
+# Internal libs
+from .interferometer import Interferometer
+from .target import Target
+
 
 class Context:
     """
@@ -54,18 +59,32 @@ class Context:
         name (str): Human-readable context name.
     """
 
-    __slots__ = ('_initialized', '_interferometer', '_target', '_h', '_h_unit', '_Δh', '_Δh_unit', '_Γ', '_Γ_unit', '_name', '_p', '_pf', '_monochromatic')
+    __slots__ = (
+        "_initialized",
+        "_interferometer",
+        "_target",
+        "_h",
+        "_h_unit",
+        "_Δh",
+        "_Δh_unit",
+        "_Γ",
+        "_Γ_unit",
+        "_name",
+        "_p",
+        "_pf",
+        "_monochromatic",
+    )
 
     def __init__(
-            self,
-            interferometer:Interferometer,
-            target:Target,
-            h:u.Quantity,
-            Δh: u.Quantity,
-            Γ: u.Quantity,
-            monochromatic = False,
-            name:str = "Unnamed Context",
-        ):
+        self,
+        interferometer: Interferometer,
+        target: Target,
+        h: u.Quantity,
+        Δh: u.Quantity,
+        Γ: u.Quantity,
+        monochromatic=False,
+        name: str = "Unnamed Context",
+    ):
 
         self._initialized = False
 
@@ -78,9 +97,9 @@ class Context:
         self.Γ = Γ
         self.monochromatic = monochromatic
         self.name = name
-        
-        self._update_p() # define self.p
-        self._update_pf() # define self.pf
+
+        self._update_p()  # define self.p
+        self._update_pf()  # define self.pf
 
         self._initialized = True
 
@@ -90,11 +109,11 @@ class Context:
         res = f'Context "{self.name}"\n'
         res += "  " + "\n  ".join(str(self.interferometer).split("\n")) + "\n"
         res += "  " + "\n  ".join(str(self.target).split("\n")) + "\n"
-        res += f'  h: {self.h:.2g}\n'
-        res += f'  Δh: {self.Δh:.2g}\n'
-        res += f'  Γ: {self.Γ:.2g}'
+        res += f"  h: {self.h:.2g}\n"
+        res += f"  Δh: {self.Δh:.2g}\n"
+        res += f"  Γ: {self.Γ:.2g}"
         return res
-    
+
     def __repr__(self) -> str:
         return self.__str__()
 
@@ -106,9 +125,9 @@ class Context:
         Interferometer used in this context.
         """
         return self._interferometer
-    
+
     @interferometer.setter
-    def interferometer(self, interferometer:Interferometer):
+    def interferometer(self, interferometer: Interferometer):
         if not isinstance(interferometer, Interferometer):
             raise TypeError("interferometer must be an Interferometer object")
         self._interferometer = copy(interferometer)
@@ -117,14 +136,14 @@ class Context:
             self._update_p()
 
     # Target property ---------------------------------------------------------
-    
+
     @property
     def target(self) -> Target:
         """
         Target observed in this context.
         """
         return self._target
-    
+
     @target.setter
     def target(self, target: Target):
         if not isinstance(target, Target):
@@ -162,7 +181,7 @@ class Context:
         Local hour angle (central time) of the observation.
         """
         return (self._h * u.hourangle).to(self._h_unit)
-    
+
     @h.setter
     def h(self, h: u.Quantity):
         if type(h) != u.Quantity:
@@ -184,7 +203,7 @@ class Context:
         Time/Hour-angle span of the observation.
         """
         return (self._Δh * u.hourangle).to(self._Δh_unit)
-    
+
     @Δh.setter
     def Δh(self, Δh: u.Quantity):
         if type(Δh) != u.Quantity:
@@ -206,7 +225,7 @@ class Context:
         Upstream piston RMS (in length units) during the observation.
         """
         return (self._Γ * u.m).to(self._Γ_unit)
-    
+
     @Γ.setter
     def Γ(self, Γ: u.Quantity):
         if type(Γ) != u.Quantity:
@@ -219,26 +238,28 @@ class Context:
         self._Γ_unit = Γ.unit
 
     # p property --------------------------------------------------------------
-    
+
     @property
     def p(self) -> u.Quantity:
         """
         (Read-only) Projected telescope positions in a plane perpendicular to the line of sight.
         """
         return self._p * u.m
-        
+
     @p.setter
     def p(self, _):
-        raise ValueError("p is a read-only property. Use _update_p() to set it accordingly to the other parameters in this context.")
-    
+        raise ValueError(
+            "p is a read-only property. Use _update_p() to set it accordingly to the other parameters in this context."
+        )
+
     def _update_p(self):
         h = self.h.to(u.rad).value
         l = self.interferometer.l.to(u.rad).value
         δ = self.target.δ.to(u.rad).value
         r = np.array([i.r.to(u.m).value for i in self.interferometer.telescopes])
-        
+
         self._p = project_position_jit(r, h, l, δ)
-    
+
     # monochromatic property --------------------------------------------------
 
     @property
@@ -247,13 +268,13 @@ class Context:
         Whether to use the monochromatic approximation.
         """
         return self._monochromatic
-    
+
     @monochromatic.setter
     def monochromatic(self, monochromatic: bool):
         if not isinstance(monochromatic, bool):
             raise TypeError("monochromatic must be a boolean")
         self._monochromatic = monochromatic
-    
+
     # Name property -----------------------------------------------------------
 
     @property
@@ -262,12 +283,12 @@ class Context:
         Human-readable context name.
         """
         return self._name
-    
+
     @name.setter
     def name(self, name: str):
         if not isinstance(name, str):
             raise TypeError("name must be a string")
-        self._name = name    
+        self._name = name
 
     # Photon flux -------------------------------------------------------------
 
@@ -279,7 +300,7 @@ class Context:
         if not hasattr(self, "_pf"):
             raise AttributeError("pf is not defined.")
         return self._pf
-    
+
     @pf.setter
     def pf(self, pf: u.Quantity):
         raise ValueError("pf is a read-only property.")
@@ -297,16 +318,16 @@ class Context:
         if Δλ == 0:
             Δλ = 1 * u.nm
 
-        p = η * f * a * Δλ # Optical power [W]
+        p = η * f * a * Δλ  # Optical power [W]
 
-        self._pf = p * λ / (h*c) # Photon flux [photons/s] (array of (n_telescopes,))
-        self._pf = self._pf.to(1/u.s)
+        self._pf = p * λ / (h * c)  # Photon flux [photons/s] (array of (n_telescopes,))
+        self._pf = self._pf.to(1 / u.s)
 
     def get_reference_exposure_time(
-            self,
-            target_adu_fraction: float = 1,
-            include_dark_current: bool = True,
-        ) -> u.Quantity:
+        self,
+        target_adu_fraction: float = 1,
+        include_dark_current: bool = True,
+    ) -> u.Quantity:
         """Compute a reference exposure time for stellar acquisition.
 
         This helper estimates an exposure time that places a detector pixel
@@ -356,7 +377,7 @@ class Context:
 
         # Total photon flux from all telescopes (ideal coupling: all photons
         # reach one output).
-        total_photon_flux = float(np.sum(self._pf).to(1/u.s).value)
+        total_photon_flux = float(np.sum(self._pf).to(1 / u.s).value)
 
         # Fraction of the Gaussian spot falling into the central pixel.
         # For a centered isotropic 2D Gaussian with standard deviation sigma,
@@ -383,23 +404,24 @@ class Context:
         dark_sat_threshold = float(self.camera.fwc / self.camera.dc)
         if exposure_seconds > dark_sat_threshold:
             import warnings
+
             warnings.warn(
                 f"Exposure time {exposure_seconds:.4e}s exceeds dark saturation "
                 f"threshold ({dark_sat_threshold:.4e}s). Image will be dominated by "
                 f"dark current.",
-                UserWarning
+                UserWarning,
             )
 
         return exposure_seconds * u.s
-    
+
     # Plot projected positions over the time ----------------------------------
 
     def plot_projected_positions(
-            self,
-            N:int = 11,
-            return_image = False,
-            save_as:str = None,
-        ):
+        self,
+        N: int = 11,
+        return_image=False,
+        save_as: str = None,
+    ):
         """Plot telescope positions over time.
 
         Args:
@@ -413,16 +435,22 @@ class Context:
         """
         _, ax = plt.subplots()
 
-        h_range = np.linspace(self.h - self.Δh/2, self.h + self.Δh/2, N, endpoint=True)
+        h_range = np.linspace(self.h - self.Δh / 2, self.h + self.Δh / 2, N, endpoint=True)
 
         # Plot UT trajectory
         for i, h in enumerate(h_range):
             ctx = copy(self)
             ctx.h = h
             for j, (x, y) in enumerate(ctx.p):
-                ax.scatter(x, y, label=f"Telescope {j+1}" if i==len(h_range)-1 else None, color=f"C{j}", s=1+14*i/len(h_range))
+                ax.scatter(
+                    x,
+                    y,
+                    label=f"Telescope {j + 1}" if i == len(h_range) - 1 else None,
+                    color=f"C{j}",
+                    s=1 + 14 * i / len(h_range),
+                )
 
-        for (x, y) in self.p:
+        for x, y in self.p:
             ax.scatter(x, y, color="black", marker="+")
 
         ax.set_aspect("equal")
@@ -433,7 +461,7 @@ class Context:
 
         if return_image:
             buffer = BytesIO()
-            plt.savefig(buffer,format='png')
+            plt.savefig(buffer, format="png")
             plt.close()
             return buffer.getvalue()
         plt.show()
@@ -458,10 +486,14 @@ class Context:
 
     # Distributions -----------------------------------------------------------
 
-    def plot_distributions(self, samples:int=1000, ctx_h0=None) -> None:
+    def plot_distributions(self, samples: int = 1000, ctx_h0=None) -> None:
 
-        assert ctx_h0.chip._raw_output_labels == self.chip._raw_output_labels, "ctx_h0 must have the same interferometer chip configuration as this context"
-        assert ctx_h0.chip._processed_output_labels == self.chip._processed_output_labels, "ctx_h0 must have the same interferometer chip configuration as this context"
+        assert ctx_h0.chip._raw_output_labels == self.chip._raw_output_labels, (
+            "ctx_h0 must have the same interferometer chip configuration as this context"
+        )
+        assert ctx_h0.chip._processed_output_labels == self.chip._processed_output_labels, (
+            "ctx_h0 must have the same interferometer chip configuration as this context"
+        )
 
         # Keeping only the mid observation
         ctx_h1 = copy(self)
@@ -477,27 +509,38 @@ class Context:
         if ctx_h0 is not None:
             data_h0 = np.empty((samples, nb_raw + nb_proc))
 
-        outs = ctx_h1.observation_serie(n=samples)[:,0,:]
+        outs = ctx_h1.observation_serie(n=samples)[:, 0, :]
         data_h1[:, :nb_raw] = outs
         for i in range(samples):
             data_h1[i, nb_raw:] = ctx_h1.chip.process_outputs(outs[i])
         if ctx_h0 is not None:
-            outs = ctx_h0.observation_serie(n=samples)[:,0,:]
+            outs = ctx_h0.observation_serie(n=samples)[:, 0, :]
             data_h0[:, :nb_raw] = outs
             for i in range(samples):
                 data_h0[i, nb_raw:] = ctx_h0.chip.process_outputs(outs[i])
 
-        fig, axs = plt.subplots(1, nb_raw+nb_proc, figsize=((nb_raw+nb_proc)*5, 5))
-        for o in range(nb_raw+nb_proc):
+        fig, axs = plt.subplots(1, nb_raw + nb_proc, figsize=((nb_raw + nb_proc) * 5, 5))
+        for o in range(nb_raw + nb_proc):
             ax = axs[o]
             if ctx_h0 is not None:
-                ax.hist(data_h0[:, o], bins=30, alpha=0.5, label=f"{ctx_h0.name} - {ctx_h0.chip._raw_output_labels[o] if o < nb_raw else ctx_h0.chip._processed_output_labels[o-nb_raw]}")
-            ax.hist(data_h1[:, o], bins=30, alpha=0.5, label=f"{ctx_h1.name} - {ctx_h1.chip._raw_output_labels[o] if o < nb_raw else ctx_h1.chip._processed_output_labels[o-nb_raw]}")
-            ax.set_title(f"Distribution of {ctx_h1.chip._raw_output_labels[o] if o < nb_raw else ctx_h1.chip._processed_output_labels[o-nb_raw]}")
+                ax.hist(
+                    data_h0[:, o],
+                    bins=30,
+                    alpha=0.5,
+                    label=f"{ctx_h0.name} - {ctx_h0.chip._raw_output_labels[o] if o < nb_raw else ctx_h0.chip._processed_output_labels[o - nb_raw]}",
+                )
+            ax.hist(
+                data_h1[:, o],
+                bins=30,
+                alpha=0.5,
+                label=f"{ctx_h1.name} - {ctx_h1.chip._raw_output_labels[o] if o < nb_raw else ctx_h1.chip._processed_output_labels[o - nb_raw]}",
+            )
+            ax.set_title(
+                f"Distribution of {ctx_h1.chip._raw_output_labels[o] if o < nb_raw else ctx_h1.chip._processed_output_labels[o - nb_raw]}"
+            )
             ax.set_xlabel("Flux")
             ax.set_ylabel("Count")
             ax.legend()
-
 
     # Input fields ------------------------------------------------------------
 
@@ -507,22 +550,24 @@ class Context:
         Returns:
             np.ndarray[complex]: Array of shape (n_companions + 1, n_telescopes).
         """
-    
+
         input_fields = []
         λ = self.interferometer.λ.to(u.m).value
-        p = self.p.to(u.m).value # Projected telescope positions
-        pf = self.pf.to(1/u.s).value # Photon flux from the star for each telescope
-        
+        p = self.p.to(u.m).value  # Projected telescope positions
+        pf = self.pf.to(1 / u.s).value  # Photon flux from the star for each telescope
+
         # Star input fields
         input_fields.append(get_unique_source_input_fields_jit(a=pf, ρ=0, θ=0, λ=λ, p=p))
 
         # Companion input fields
         for c in self.target.companions:
-            pf_c = pf * c.c # Photon flux from the companion for each telescope
-            input_fields.append(get_unique_source_input_fields_jit(a=pf_c, ρ=c.ρ.to(u.rad).value, θ=c.θ.to(u.rad).value, λ=λ, p=p))
+            pf_c = pf * c.c  # Photon flux from the companion for each telescope
+            input_fields.append(
+                get_unique_source_input_fields_jit(a=pf_c, ρ=c.ρ.to(u.rad).value, θ=c.θ.to(u.rad).value, λ=λ, p=p)
+            )
 
         return np.array(input_fields, dtype=np.complex128)
-    
+
     # H range -----------------------------------------------------------------
 
     def get_h_range(self) -> np.ndarray[float]:
@@ -531,18 +576,18 @@ class Context:
         Returns:
             np.ndarray[float]: Hour angle values.
         """
-        
+
         nb_obs_per_night = int(self.Δh.to(u.hourangle).value // self.interferometer.camera.e.to(u.hour).value)
 
         if nb_obs_per_night < 1:
             nb_obs_per_night = 1
-        
-        h_range = np.linspace(self.h - self.Δh/2, self.h + self.Δh/2, nb_obs_per_night)
+
+        h_range = np.linspace(self.h - self.Δh / 2, self.h + self.Δh / 2, nb_obs_per_night)
         return h_range
 
     # Observation -------------------------------------------------------------
 
-    def observe_monochromatic(self, upstream_pistons:u.Quantity=None, mode:str="flux"):
+    def observe_monochromatic(self, upstream_pistons: u.Quantity = None, mode: str = "flux"):
         """Observe the target with monochromatic approximation.
 
         Args:
@@ -577,7 +622,7 @@ class Context:
 
         # Get output fields for all companions & star
         out_fields = np.empty((nb_objects, nb_outs), dtype=np.complex128)
-       
+
         for companion, ψc in enumerate(ψi):
             out_fields[companion] = self.interferometer.chip.get_output_fields(ψ=ψc, λ=self.interferometer.λ)
 
@@ -590,10 +635,7 @@ class Context:
 
         elif mode in ("image", "demo"):
             # Acquire a 2D detector image for each output
-            images = np.array([
-                self.interferometer.camera.get_image(out_fields[:, o])
-                for o in range(nb_outs)
-            ])
+            images = np.array([self.interferometer.camera.get_image(out_fields[:, o]) for o in range(nb_outs)])
 
             if mode == "image":
                 return images
@@ -616,8 +658,8 @@ class Context:
 
         else:
             raise ValueError(f"Unknown mode '{mode}'. Expected 'flux', 'image', or 'demo'.")
-    
-    def observe(self, spectral_samples=5, upstream_pistons:u.Quantity=None, mode:str="flux"):
+
+    def observe(self, spectral_samples=5, upstream_pistons: u.Quantity = None, mode: str = "flux"):
         """Observe the target in this context.
 
         Args:
@@ -640,7 +682,11 @@ class Context:
             return self.observe_monochromatic(upstream_pistons=upstream_pistons, mode=mode)
 
         # Sampling bandwidth
-        λ_range = np.linspace(self.interferometer.λ - self.interferometer.Δλ/2, self.interferometer.λ + self.interferometer.Δλ/2, spectral_samples)
+        λ_range = np.linspace(
+            self.interferometer.λ - self.interferometer.Δλ / 2,
+            self.interferometer.λ + self.interferometer.Δλ / 2,
+            spectral_samples,
+        )
 
         nb_outs = self.interferometer.chip.nb_raw_outputs
 
@@ -707,9 +753,9 @@ class Context:
             raise ValueError(f"Unknown mode '{mode}'. Expected 'flux', 'image', or 'demo'.")
 
     def observation_serie(
-            self,
-            n:int = 1,
-        ) -> np.ndarray[int]:
+        self,
+        n: int = 1,
+    ) -> np.ndarray[int]:
         """Generate a series of observations in this context.
 
         Args:
@@ -733,20 +779,20 @@ class Context:
 
             # Observe n nights at this hour angle
             for n_i in range(n):
-                outs[n_i, h_i,:] = ctx.observe()
+                outs[n_i, h_i, :] = ctx.observe()
 
         return outs
-    
+
     # Genetic calibration -----------------------------------------------------
 
     def calibrate_gen(
-            self,
-            β: float,
-            verbose: bool = False,
-            plot:bool = False,
-            figsize:tuple = (10, 10),
-            save_as = None,
-        ) -> dict:
+        self,
+        β: float,
+        verbose: bool = False,
+        plot: bool = False,
+        figsize: tuple = (10, 10),
+        save_as=None,
+    ) -> dict:
         """Optimize phase shifter offsets to maximize nulling performance.
 
         .. deprecated:: 1.0
@@ -763,16 +809,16 @@ class Context:
             dict: Dictionary with optimization history (depth, shifters).
         """
         return _calibrate_gen(self, β, verbose=verbose, plot=plot, figsize=figsize, save_as=save_as)
-    
+
     # Obstruction calibration -------------------------------------------------
 
     def calibrate_obs(
-            self,
-            n: int = 1_000,
-            plot: bool = False,
-            figsize:tuple[int] = (30,20),
-            save_as = None,
-        ):
+        self,
+        n: int = 1_000,
+        plot: bool = False,
+        figsize: tuple[int] = (30, 20),
+        save_as=None,
+    ):
         """Optimize calibration via least squares sampling.
 
         .. deprecated:: 1.0
@@ -789,19 +835,21 @@ class Context:
         """
         return _calibrate_obs(self, n=n, plot=plot, figsize=figsize, save_as=save_as)
 
-#==============================================================================
+
+# ==============================================================================
 # Number functions
-#==============================================================================
+# ==============================================================================
 
 # Projected position ----------------------------------------------------------
 
+
 @nb.njit()
 def project_position_jit(
-        r: np.ndarray[float],
-        h: float,
-        l: float,
-        δ: float,
-    ) -> np.ndarray[float]:
+    r: np.ndarray[float],
+    h: float,
+    l: float,
+    δ: float,
+) -> np.ndarray[float]:
     """
     Project the telescope position in a plane perpendicular to the line of sight.
 
@@ -817,22 +865,24 @@ def project_position_jit(
     - Array of projected telescope positions (same shape and unit as p)
     """
 
-    M = np.array([
-        [ -np.sin(l)*np.sin(h),                                np.cos(h)          ],
-        [ np.sin(l)*np.cos(h)*np.sin(δ) + np.cos(l)*np.cos(δ), np.sin(h)*np.sin(δ)],
-    ])
+    M = np.array(
+        [
+            [-np.sin(l) * np.sin(h), np.cos(h)],
+            [np.sin(l) * np.cos(h) * np.sin(δ) + np.cos(l) * np.cos(δ), np.sin(h) * np.sin(δ)],
+        ]
+    )
 
     p = np.empty_like(r)
-    for i, (x,y) in enumerate(r):
+    for i, (x, y) in enumerate(r):
         p[i] = M @ np.array([y, x])
 
     return p
+
 
 # Transmission maps -----------------------------------------------------------
 # Moved to phise.modules.transmission_map — kept here only as re-exports for
 # any legacy code that imported them directly from this module.
 from ..modules.transmission_map import (  # noqa: F401  (re-export)
-    get_transmission_map_jit,
     get_analytical_transmission_map_jit,
-    get_unique_source_input_fields_jit,
+    get_transmission_map_jit,
 )

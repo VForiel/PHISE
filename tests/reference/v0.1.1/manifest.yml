@@ -1,0 +1,10 @@
+- date: 2026-10-28
+  cases: [projected_positions, photon_rates, input_fields, superkn_fields, superkn_analytical, n4x4_fields, transmission_maps, noiseless_observation, hour_angles, reference_exposure_time, test_statistics, roc_curve, calibration_trial_error, phase_and_coordinates, camera_noise, observation_series, polychromatic_series]
+  source_commit: db7ba06fc224e440514af28bc9ffc2ece39ce78f
+  phise: 0.1.1
+  python: 3.13.14
+  platform: Windows-11-10.0.26200-SP0
+  numpy: 2.5.4
+  scipy: 1.18.1
+  astropy: 8.0.2
+  numba: 0.68.1

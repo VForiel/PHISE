@@ -1,0 +1,22 @@
+{
+  "label": "0.1.1",
+  "phise": "0.1.1+34941c3",
+  "python": "3.13.14",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+  "numpy": "2.5.4",
+  "seconds": {
+    "import": 2.443581599975005,
+    "vlti_preset": 0.0047775000566616654,
+    "camera_creation": 0.0040357999969273806,
+    "monochromatic_frames_2000": 0.6351868000347167,
+    "polychromatic_frames_200_x5": 2.5180755999172106,
+    "transmission_maps_100x100": 0.06000449997372925,
+    "h0_h1_vectors_1000x2": 0.704150200006552
+  },
+  "per_frame_ms": {
+    "monochromatic": 0.31759340001735836,
+    "polychromatic_5_samples": 12.590377999586053,
+    "h0_h1_pair": 0.704150200006552
+  }
+}
