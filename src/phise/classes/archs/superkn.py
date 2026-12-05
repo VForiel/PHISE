@@ -12,13 +12,12 @@ except Exception:
     pass
 from io import BytesIO
 
+from ...aliases import ascii_aliases
 from ...modules import phase
 from ..chip import Chip
 
 
-class PhaseList(np.ndarray): ...
-
-
+@ascii_aliases(set_points="φ", manufacturing_errors="σ", design_wavelength="λ0")
 class SuperKN(Chip):
     """Kernel nuller representation for 4 telescopes.
 
@@ -495,7 +494,7 @@ class SuperKN(Chip):
 
         n_rows = int(np.ceil(n_out / n_cols))
 
-        _, axs = plt.subplots(n_rows, n_cols, figsize=(4 * n_cols, 4 * n_rows), subplot_kw={"projection": "polar"})
+        fig, axs = plt.subplots(n_rows, n_cols, figsize=(4 * n_cols, 4 * n_rows), subplot_kw={"projection": "polar"})
 
         # Flatten for easy iteration
         if n_out == 1:
@@ -534,11 +533,11 @@ class SuperKN(Chip):
             axs[0].legend(loc="upper right", bbox_to_anchor=(1.1, 1.1), fontsize="small")
 
         if not plot:
-            plot = BytesIO()
-            plt.savefig(plot, format="png")
-            plt.close()
-            return plot.getvalue()
-        plt.show()
+            buffer = BytesIO()
+            fig.savefig(buffer, format="png")
+            plt.close(fig)
+            return buffer.getvalue()
+        return fig
 
 
 # ==============================================================================

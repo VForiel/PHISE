@@ -1,3 +1,5 @@
+"""PHOBos bench scenario: the photonic chip characterised in the laboratory."""
+
 import astropy.units as u
 import numpy as np
 

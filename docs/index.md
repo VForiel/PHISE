@@ -257,6 +257,7 @@ Chips are modelled as **complex transfer matrices** acting on the input fields:
 :maxdepth: 2
 
 quickstart.md
+aliases.md
 api_references.md
 contribute.md
 ```

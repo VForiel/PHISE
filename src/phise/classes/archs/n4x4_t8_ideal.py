@@ -9,13 +9,15 @@ try:
     plt.rcParams["image.origin"] = "lower"
 except Exception:
     pass
+import logging
+import warnings
 from io import BytesIO
 
+from ...aliases import ascii_aliases
 from ...modules import mmi
 from ..chip import Chip
 
-
-class PhaseList(np.ndarray): ...
+logger = logging.getLogger(__name__)
 
 
 # ==============================================================================
@@ -95,6 +97,7 @@ def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
 # ==============================================================================
 
 
+@ascii_aliases(set_points="φ", manufacturing_errors="σ", design_wavelength="λ0")
 class N4x4_T8_Ideal(Chip):
     """Kernel nuller representation for 4 telescopes.
 
@@ -314,7 +317,7 @@ class N4x4_T8_Ideal(Chip):
             None: Updates ``self.output_order`` in place.
         """
         # Warning not implemented
-        print("Warning: rebind_outputs is not implemented")
+        warnings.warn("rebind_outputs is not implemented for this chip", stacklevel=2)
         pass
 
     # Input properties --------------------------------------------------------
@@ -564,7 +567,7 @@ class N4x4_T8_Ideal(Chip):
 
         n_rows = int(np.ceil(n_out / n_cols))
 
-        _, axs = plt.subplots(n_rows, n_cols, figsize=(4 * n_cols, 4 * n_rows), subplot_kw={"projection": "polar"})
+        fig, axs = plt.subplots(n_rows, n_cols, figsize=(4 * n_cols, 4 * n_rows), subplot_kw={"projection": "polar"})
 
         # Flatten for easy iteration
         if n_out == 1:
@@ -603,11 +606,11 @@ class N4x4_T8_Ideal(Chip):
             axs[0].legend(loc="upper right", bbox_to_anchor=(1.1, 1.1), fontsize="small")
 
         if not plot:
-            plot = BytesIO()
-            plt.savefig(plot, format="png")
-            plt.close()
-            return plot.getvalue()
-        plt.show()
+            buffer = BytesIO()
+            fig.savefig(buffer, format="png")
+            plt.close(fig)
+            return buffer.getvalue()
+        return fig
 
     # Null calibration --------------------------------------------------------
 
@@ -671,8 +674,7 @@ class N4x4_T8_Ideal(Chip):
         Δφ = ctx.interferometer.λ / 4
         while Δφ > ε:
             if verbose:
-                print(f"--- New iteration --- Δφ={Δφ:.2e}")
-
+                logger.info(f"--- New iteration --- Δφ={Δφ:.2e}")
             for i in range(4):
                 log = ""
 
@@ -713,8 +715,7 @@ class N4x4_T8_Ideal(Chip):
                     log += " = "
 
                 if verbose:
-                    print(log)
-
+                    logger.info(log)
             Δφ *= β
 
         metric_history = np.array(metric_history)

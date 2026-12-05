@@ -1,21 +1,24 @@
+"""Telescopes and ready-made arrays (VLTI Unit Telescopes, LIFE)."""
+
 import astropy.units as u
 import numpy as np
 
+from ..aliases import ascii_aliases
+from ..units import quantity
 
+
+@ascii_aliases(area="a", position="r")
 class Telescope:
-    """Telescope representation used by the interferometer.
+    """Telescope of the array.
 
     Args:
-        a (u.Quantity): Collecting area as an Astropy quantity in a surface
-            area unit (e.g., ``m**2``).
-        r (u.Quantity): Relative position on the plane as an Astropy quantity
-            in a length unit (e.g., ``m``). Must be a 2-vector (shape (2,)).
-        name (str): Human-readable name for the telescope.
-    Notes:
-        Exceptions are raised by the setters if units are incorrect.
+        a (u.Quantity): Collecting area (e.g. ``50 * u.m**2``).
+        r (u.Quantity): Position on the ground, shape (2,): east and north components (e.g. ``[10, 20] * u.m``).
+        name (str): Readable name.
     """
 
-    __slots__ = ("_parent_interferometer", "_a", "_a_unit", "_r", "_r_unit", "_name")
+    __slots__ = ("_parent_interferometer", "_a", "_r", "_name")
+    _parent_interferometer: object
 
     def __init__(self, a: u.Quantity, r: u.Quantity, name: str = "Unnamed Telescope"):
         self._parent_interferometer = None
@@ -24,67 +27,38 @@ class Telescope:
         self.name = name
 
     def __str__(self) -> str:
-        res = f'Telescope "{self.name}"\n'
-        res += f"  Area: {self.a:.2g}\n"
-        res += f"  Relative position: [{', '.join([f'{i:.2g}' for i in self.r.value])}] {self.r.unit}"
-        return res
+        position = ", ".join(f"{i:.2g}" for i in self.r.value)
+        lines = [
+            f'Telescope "{self.name}"',
+            f"  Area: {self.a:.2g}",
+            f"  Relative position: [{position}] {self.r.unit}",
+        ]
+        return "\n".join(lines)
 
     def __repr__(self) -> str:
         return self.__str__()
 
     @property
     def a(self) -> u.Quantity:
-        """Collecting area (u.Quantity in m**2).
-
-        Returns:
-            u.Quantity: Mirror collecting area in square meters.
-        """
-        return (self._a * u.m**2).to(self._a_unit)
+        """Collecting area."""
+        return self._a
 
     @a.setter
     def a(self, a: u.Quantity):
-        if not isinstance(a, u.Quantity):
-            raise TypeError("a must be an astropy Quantity")
-        try:
-            new_a = a.to(u.m**2).value
-        except u.UnitConversionError:
-            raise ValueError("a must be in a surface area unit")
-        self._a_unit = a.unit
-        self._a = new_a
-        if self.parent_interferometer is not None and self.parent_interferometer.parent_ctx is not None:
-            self.parent_interferometer.parent_ctx._update_pf()
+        self._a = quantity(a, u.m**2, "a", positive=True)
 
     @property
     def r(self) -> u.Quantity:
-        """Relative telescope position on the plane (u.Quantity in m, shape (2,)).
-
-        Returns:
-            u.Quantity: 2-vector [x, y] position in meters.
-        """
-        return (self._r * u.m).to(self._r_unit)
+        """Position on the ground, east and north components."""
+        return self._r
 
     @r.setter
     def r(self, r: u.Quantity):
-        if not isinstance(r, u.Quantity):
-            raise TypeError("r must be an astropy Quantity")
-        try:
-            new_r = r.to(u.m).value
-        except u.UnitConversionError:
-            raise ValueError("r must be in a length unit")
-        if r.shape != (2,):
-            raise ValueError("r must have a shape of (2,)")
-        self._r_unit = r.unit
-        self._r = new_r
-        if self.parent_interferometer is not None and self.parent_interferometer.parent_ctx is not None:
-            self.parent_interferometer.parent_ctx._update_p()
+        self._r = quantity(r, u.m, "r", shape=(2,))
 
     @property
     def name(self) -> str:
-        """Telescope name.
-
-        Returns:
-            str: Readable name.
-        """
+        """Readable name."""
         return self._name
 
     @name.setter
@@ -95,15 +69,11 @@ class Telescope:
 
     @property
     def parent_interferometer(self):
-        """Reference to the parent interferometer (read-only).
-
-        Returns:
-            Any: Parent interferometer reference.
-        """
+        """Interferometer this telescope belongs to (read-only)."""
         return self._parent_interferometer
 
     @parent_interferometer.setter
-    def parent_interferometer(self, parent_interferometer):
+    def parent_interferometer(self, _):
         raise ValueError("parent_interferometer is read-only")
 
 

@@ -1,3 +1,5 @@
+"""Detector model: photon, dark and read-out noise, saturation, gain, pixel integration of the output spots."""
+
 from __future__ import annotations
 
 import math
@@ -9,6 +11,10 @@ import astropy.units as u
 import numba as nb
 import numpy as np
 
+from ..aliases import ascii_aliases
+from ..rng import generator
+from ..units import number, quantity
+
 if TYPE_CHECKING:
     from .interferometer import Interferometer
 
@@ -18,39 +24,8 @@ if TYPE_CHECKING:
 
 
 @nb.njit(cache=True)
-def _get_flux_jit(
-    psi: np.ndarray,
-    e: float = 1.0,
-    ideal: bool = False,
-    qe: float = 1.0,
-    dc: float = 100.0,
-    ron: float = 10.0,
-    fwc: float = math.inf,
-    gain: float = 1.0,
-    resolution: int = 1,
-    spot_size: float = 1.0,
-    dark: np.ndarray = None,
-) -> int:
-
-    return np.sum(
-        _get_image_jit(
-            psi=psi,
-            e=e,
-            ideal=ideal,
-            qe=qe,
-            dc=dc,
-            ron=ron,
-            fwc=fwc,
-            gain=gain,
-            resolution=resolution,
-            spot_size=spot_size,
-            dark=dark,
-        )
-    )
-
-
-@nb.njit(cache=True)
 def _get_image_jit(
+    rng: np.random.Generator,
     psi: np.ndarray,
     e: float = 1.0,
     ideal: bool = False,
@@ -77,17 +52,17 @@ def _get_image_jit(
             for j in range(resolution):
                 # Photon noise
                 if image[i, j] <= 2000000000.0:
-                    image[i, j] = np.random.poisson(image[i, j])
+                    image[i, j] = rng.poisson(image[i, j])
                 else:  # Avoid overflow with Poisson method at high flux
-                    image[i, j] = int(image[i, j] + np.random.normal(0.0, np.sqrt(image[i, j])))
+                    image[i, j] = int(image[i, j] + rng.normal(0.0, np.sqrt(image[i, j])))
 
                 # Dark current adds thermal electrons; the full well limits the electrons collected
-                electrons = image[i, j] + np.random.poisson(dc * e)
+                electrons = image[i, j] + rng.poisson(dc * e)
                 if electrons > fwc:
                     electrons = fwc
 
                 # Read-out noise is added when the pixel is read, after saturation
-                image[i, j] = electrons + np.random.normal(0.0, ron)
+                image[i, j] = electrons + rng.normal(0.0, ron)
 
                 image[i, j] = np.rint(image[i, j] / gain)
 
@@ -133,6 +108,7 @@ def _get_spot_profile(
 # ==============================================================================
 
 
+@ascii_aliases(exposure_time="e")
 class Camera:
     """Virtual camera used to simulate photon detection.
 
@@ -158,7 +134,6 @@ class Camera:
     __slots__ = (
         "_parent_interferometer",
         "_e",
-        "_e_unit",
         "_name",
         "_ideal",
         "_ron",
@@ -172,7 +147,9 @@ class Camera:
         "_dark",
         "_hdr_darks",
         "_update_dark_on_change",
+        "_rng",
     )
+    _parent_interferometer: object
 
     def __init__(
         self,
@@ -187,9 +164,11 @@ class Camera:
         resolution: int = 1,
         spot_size: float = 1.0,
         hdr: list[float] = None,
+        seed: int | np.random.Generator | None = None,
     ):
 
         self._update_dark_on_change = False
+        self._rng = generator(seed)
 
         self._parent_interferometer = None
         self.ideal = ideal
@@ -227,33 +206,22 @@ class Camera:
 
     @property
     def e(self) -> u.Quantity:
-        """Camera exposure time."""
-        return (self._e * u.s).to(self._e_unit)
+        """Exposure time."""
+        return self._e
 
     @e.setter
     def e(self, e: u.Quantity):
-        """Set the exposure time."""
-
-        if not isinstance(e, u.Quantity):
-            raise TypeError("e must be an astropy Quantity")
-        try:
-            e_val = e.to(u.s).value
-        except u.UnitConversionError:
-            raise ValueError("e must be in a time unit")
-        if e_val <= 0:
-            raise ValueError("e must be positive")
-
+        e = quantity(e, u.s, "e", positive=True)
         # Warn when the dark current alone fills the wells during the exposure (saturation time fwc / dc).
-        if self.dc > 0 and e_val > self.fwc / self.dc:
+        seconds = e.to_value(u.s)
+        if self.dc > 0 and seconds > self.fwc / self.dc:
             warnings.warn(
-                f"The exposure time {e_val:.2g} s is above the dark saturation time {self.fwc / self.dc:.2g} s: "
+                f"The exposure time {seconds:.2g} s is above the dark saturation time {self.fwc / self.dc:.2g} s: "
                 "the dark current alone saturates the camera.",
                 UserWarning,
                 stacklevel=2,
             )
-
-        self._e_unit = e.unit
-        self._e = e_val
+        self._e = e
         if self._update_dark_on_change:
             self.update_all_darks()
 
@@ -299,7 +267,7 @@ class Camera:
 
     @ron.setter
     def ron(self, val: float):
-        self._ron = float(val)
+        self._ron = number(val, "ron", nonnegative=True)
         if self._update_dark_on_change:
             self.update_all_darks()
 
@@ -310,7 +278,7 @@ class Camera:
 
     @dc.setter
     def dc(self, val: float):
-        self._dc = float(val)
+        self._dc = number(val, "dc", nonnegative=True)
         if self._update_dark_on_change:
             self.update_all_darks()
 
@@ -321,7 +289,7 @@ class Camera:
 
     @fwc.setter
     def fwc(self, val: float):
-        self._fwc = float(val)
+        self._fwc = number(val, "fwc", positive=True)
         if self._update_dark_on_change:
             self.update_all_darks()
 
@@ -332,7 +300,7 @@ class Camera:
 
     @qe.setter
     def qe(self, val: float):
-        self._qe = float(val)
+        self._qe = number(val, "qe", nonnegative=True)
         if self._update_dark_on_change:
             self.update_all_darks()
 
@@ -343,7 +311,7 @@ class Camera:
 
     @gain.setter
     def gain(self, val: float):
-        self._gain = float(val)
+        self._gain = number(val, "gain", positive=True)
         if self._update_dark_on_change:
             self.update_all_darks()
 
@@ -398,78 +366,54 @@ class Camera:
 
     # Public methods ----------------------------------------------------------
 
-    def take_dark(self, N: int = 1000, e: u.Quantity = None) -> np.ndarray:
-        """Estimate the master dark frame at a given exposure time.
+    def take_dark(self, N: int = 1000, e: u.Quantity = None, rng: np.random.Generator | None = None) -> np.ndarray:
+        """Master dark frame: mean of ``N`` frames without light at exposure time ``e``.
 
-        Dark acquisition must bypass current dark subtraction, otherwise the
-        estimate becomes self-referential (new_dark ~= true_dark - old_dark).
+        Dark acquisition bypasses the current dark subtraction, otherwise the estimate would be self-referential.
+        Random numbers come from ``rng``, or from the generator of the camera.
         """
-
         if e is None:
             e = self.e
         if not isinstance(e, u.Quantity):
             raise TypeError("e must be an astropy Quantity")
-
-        e_seconds = e.to(u.s).value
+        rng = self._rng if rng is None else rng
         darks = np.empty((N, self.resolution, self.resolution))
         for i in range(N):
-            darks[i] = _get_image_jit(
-                psi=np.array([0j], dtype=np.complex128),
-                e=e_seconds,
-                ideal=self._ideal,
-                qe=self._qe,
-                dc=self._dc,
-                ron=self._ron,
-                fwc=self._fwc,
-                gain=self._gain,
-                resolution=self._resolution,
-                spot_size=self._spot_size,
-                dark=None,
-            )
-
+            darks[i] = self._acquire(np.array([0j]), rng, e=e.to(u.s).value, dark=None)
         return np.mean(darks, axis=0)
+
+    def reseed(self, seed: int | np.random.Generator | None):
+        """Restart the random numbers of the camera and acquire its master darks again."""
+        self._rng = generator(seed)
+        self.update_all_darks()
 
     def update_all_darks(self):
         self._dark = self.take_dark(N=1000, e=self.e)
         self._hdr_darks = [self.take_dark(N=1000, e=self.e * hdr_factor) for hdr_factor in self.hdr]
 
-    def get_flux(self, psi: np.ndarray[complex]) -> float:
-        """Calculate the total flux at the camera plane given an input complex field.
+    def get_flux(self, psi: np.ndarray, rng: np.random.Generator | None = None) -> float:
+        """Detected value (ADU, dark subtracted) of an output, summed over its pixels.
 
         Args:
-            psi (np.ndarray[complex]): 2D array representing the complex field at the camera plane.
-
-        Returns:
-            float: Total flux at the camera plane.
+            psi: Complex amplitudes reaching the output (photons/s once squared); their intensities add up.
+            rng: Random number generator; the generator of the camera by default.
         """
+        return float(np.sum(self.get_image(psi, rng)))
 
-        return _get_flux_jit(
-            psi=np.array(psi, dtype=np.complex128),
-            e=self._e,
-            ideal=self._ideal,
-            qe=self._qe,
-            dc=self._dc,
-            ron=self._ron,
-            fwc=self._fwc,
-            gain=self._gain,
-            resolution=self._resolution,
-            spot_size=self._spot_size,
-            dark=self._dark,
-        )
-
-    def get_image(self, psi: np.ndarray[complex]) -> int:
-        """Simulate the acquisition of an image given an input complex field.
+    def get_image(self, psi: np.ndarray, rng: np.random.Generator | None = None) -> np.ndarray:
+        """Detected image (ADU, dark subtracted) of an output, shape ``(resolution, resolution)``.
 
         Args:
-            psi (np.ndarray[complex]): 2D array representing the complex field at the camera plane.
-
-        Returns:
-            int | np.ndarray[int]: Output of the camera (either image if mode='raw' or aggregated values for other modes).
+            psi: Complex amplitudes reaching the output (photons/s once squared); their intensities add up.
+            rng: Random number generator; the generator of the camera by default.
         """
+        return self._acquire(psi, self._rng if rng is None else rng, e=self._e.to_value(u.s), dark=self._dark)
 
+    def _acquire(self, psi: np.ndarray, rng: np.random.Generator, e: float, dark: np.ndarray | None) -> np.ndarray:
         return _get_image_jit(
-            psi=np.array(psi, dtype=np.complex128),
-            e=self._e,
+            rng=rng,
+            psi=np.asarray(psi, dtype=np.complex128),
+            e=e,
             ideal=self._ideal,
             qe=self._qe,
             dc=self._dc,
@@ -478,5 +422,5 @@ class Camera:
             gain=self._gain,
             resolution=self._resolution,
             spot_size=self._spot_size,
-            dark=self._dark,
+            dark=dark,
         )

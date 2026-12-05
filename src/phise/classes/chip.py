@@ -1,10 +1,20 @@
+"""Base class of the photonic chips."""
+
 import astropy.units as u
 import numpy as np
 
-from ..modules import laugiergram
+from ..modules.laugiergram import laugiergram
 
 
 class Chip:
+    """Photonic chip: propagates the input fields of the telescopes to its outputs.
+
+    Subclasses implement ``get_output_fields`` (complex output fields for input fields at a wavelength) and
+    ``process_outputs`` (processed observables, such as kernels, from output intensities).
+    """
+
+    _parent_interferometer: object
+
     def __init__(self): ...
 
     def get_output_fields(
@@ -44,6 +54,10 @@ class Chip:
         raise NotImplementedError  # implemented in subclasses
 
     def laugiergram(self, show=False):
+        """Figure with the phasors of each input on each output (Laugiergrams).
+
+        ``show`` is kept for compatibility and ignored: display the returned figure.
+        """
         import matplotlib.pyplot as plt
 
         ψs = np.eye(self.nb_inputs, dtype=np.complex128)
@@ -68,8 +82,5 @@ class Chip:
                 relative=True,
             )
             axs[i].set_title(f"Output {i}")
-
-        if show:
-            plt.show()
 
         return fig

@@ -8,6 +8,8 @@ import numba as nb
 import numpy as np
 from astropy import units as u
 
+from ..rng import generator
+
 
 @nb.njit()
 def shift_jit(
@@ -78,16 +80,17 @@ def bound_jit(φ: float, λ: float) -> float:
     return np.mod(φ, λ)
 
 
-def perturb(φ: np.ndarray, rms: u.Quantity) -> u.Quantity:
+def perturb(φ: np.ndarray, rms: u.Quantity, rng=None) -> u.Quantity:
     """Add Gaussian noise to phases with standard deviation ``rms``.
 
     Args:
         φ: Array of phases as ``Quantity`` (all with the same unit).
         rms: Noise standard deviation, same unit as ``φ``.
+        rng: Seed or ``numpy.random.Generator``; fresh entropy by default.
 
     Returns:
         ``Quantity`` array of the same shape as ``φ`` with noisy phases.
     """
     rms = rms.to(φ.unit).value
-    err = np.random.normal(0, rms, size=len(φ)) * φ.unit
+    err = generator(rng).normal(0, rms, size=len(φ)) * φ.unit
     return φ + err

@@ -1,12 +1,17 @@
+"""Interferometer: site, band, field of view, throughput, telescopes, chip and camera."""
+
 from copy import deepcopy as copy
 
 from astropy import units as u
 
+from ..aliases import ascii_aliases
+from ..units import number, quantity
 from .camera import Camera
 from .chip import Chip
 from .telescope import Telescope
 
 
+@ascii_aliases(latitude="l", wavelength="λ", bandwidth="Δλ", field_of_view="fov", throughput="η")
 class Interferometer:
     """Interferometer representation.
 
@@ -29,13 +34,9 @@ class Interferometer:
     __slots__ = (
         "_parent_ctx",
         "_l",
-        "_l_unit",
         "_λ",
-        "_λ_unit",
         "_Δλ",
-        "_Δλ_unit",
         "_fov",
-        "_fov_unit",
         "_η",
         "_telescopes",
         "_chip",
@@ -90,86 +91,39 @@ class Interferometer:
 
     @property
     def l(self) -> u.Quantity:
-        """Latitude of the center of the telescope array."""
-        return (self._l * u.deg).to(self._l_unit)
+        """Latitude of the centre of the array."""
+        return self._l
 
     @l.setter
     def l(self, l: u.Quantity):
-        if not isinstance(l, u.Quantity):
-            raise TypeError("l must be an astropy Quantity")
-        try:
-            new_l = l.to(u.deg).value
-        except u.UnitConversionError:
-            raise ValueError("l must be in degrees")
-        self._l = new_l
-        self._l_unit = l.unit
-        if self.parent_ctx is not None:
-            self.parent_ctx._update_p()
+        self._l = quantity(l, u.deg, "l")
 
     @property
     def λ(self) -> u.Quantity:
-        """Central wavelength"""
-        return (self._λ * u.nm).to(self._λ_unit)
+        """Central wavelength."""
+        return self._λ
 
     @λ.setter
     def λ(self, λ: u.Quantity):
-        if not isinstance(λ, u.Quantity):
-            raise TypeError("λ must be an astropy Quantity")
-        try:
-            new_λ = λ.to(u.nm).value
-        except u.UnitConversionError:
-            raise ValueError("λ must be in nanometers")
-        self._λ = new_λ
-        self._λ_unit = λ.unit
-        if self.parent_ctx is not None:
-            self.parent_ctx._update_pf()
+        self._λ = quantity(λ, u.m, "λ", positive=True)
 
     @property
     def Δλ(self) -> u.Quantity:
-        """Bandwidth"""
-        return (self._Δλ * u.nm).to(self._Δλ_unit)
+        """Bandwidth."""
+        return self._Δλ
 
-    # Set bandwidth
     @Δλ.setter
     def Δλ(self, Δλ: u.Quantity):
-
-        # Check if it's a quantity
-        if not isinstance(Δλ, u.Quantity):
-            raise TypeError("Δλ must be an astropy Quantity")
-
-        # Convert to nanometers
-        try:
-            new_Δλ = Δλ.to(u.nm).value
-        except u.UnitConversionError:
-            raise ValueError("Δλ must be in nanometers")
-
-        # Ensure it's positive
-        if new_Δλ <= 0:
-            raise ValueError("Δλ must be positive")
-
-        # Update internal state
-        self._Δλ = new_Δλ
-        self._Δλ_unit = Δλ.unit
-
-        # Update parent context if it exists
-        if self.parent_ctx is not None:
-            self.parent_ctx._update_pf()
+        self._Δλ = quantity(Δλ, u.m, "Δλ", positive=True)
 
     @property
     def fov(self) -> u.Quantity:
-        """Field of view"""
-        return (self._fov * u.mas).to(self._fov_unit)
+        """Field of view (full width) of the transmission maps."""
+        return self._fov
 
     @fov.setter
     def fov(self, fov: u.Quantity):
-        if not isinstance(fov, u.Quantity):
-            raise TypeError("fov must be an astropy Quantity")
-        try:
-            new_fov = fov.to(u.mas).value
-        except u.UnitConversionError:
-            raise ValueError("fov must be in milliarcseconds")
-        self._fov = new_fov
-        self._fov_unit = fov.unit
+        self._fov = quantity(fov, u.mas, "fov", positive=True)
 
     @property
     def telescopes(self) -> list[Telescope]:
@@ -222,7 +176,7 @@ class Interferometer:
         self._name = name
 
     @property
-    def parent_ctx(self) -> list:
+    def parent_ctx(self):
         """Parent observing context (read-only)"""
         return self._parent_ctx
 
@@ -234,18 +188,10 @@ class Interferometer:
             self._parent_ctx = parent_ctx
 
     @property
-    def η(self) -> u.Quantity:
-        """Global optical efficiency"""
+    def η(self) -> float:
+        """Global optical throughput, from the sky to the detector (dimensionless, >= 0)."""
         return self._η
 
     @η.setter
     def η(self, η: float):
-        try:
-            η = float(η)
-        except (ValueError, TypeError):
-            raise ValueError("η must be a float")
-        if η < 0:
-            raise ValueError("η must be positive")
-        self._η = η
-        if self.parent_ctx is not None:
-            self.parent_ctx._update_pf()
+        self._η = number(η, "η", nonnegative=True)

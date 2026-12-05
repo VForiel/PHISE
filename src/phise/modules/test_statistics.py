@@ -11,10 +11,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 plt.rcParams["image.origin"] = "lower"
+import logging
 from copy import deepcopy as copy
 
 import astropy.units as u
 from scipy import stats
+
+from ..rng import generator
+
+logger = logging.getLogger(__name__)
 
 
 def get_vectors(
@@ -24,6 +29,7 @@ def get_vectors(
     progress_callback=None,
     flatten: bool = True,
     randomize_position: bool = False,
+    rng=None,
 ):
     """Generate two sets of statistic vectors under H0 and H1.
 
@@ -81,18 +87,18 @@ def get_vectors(
     T1 = np.zeros((nb_proc, nmc, size))
 
     fov = ctx.interferometer.fov.to(u.mas).value
+    rng = generator(rng)  # random companion positions
 
     for i in range(nmc):
         if progress_callback:
             progress_callback(i / nmc)
         else:
-            print(f"⌛ Generating vectors... {round(i / nmc * 100, 2)}%", end="\r")
-
+            logger.info(f"Generating vectors... {round(i / nmc * 100, 2)}%")
         for j in range(size):
             if randomize_position:
                 for c in ctx_h1.target.companions:
-                    c.θ = np.random.uniform(0, 2 * np.pi) * u.rad
-                    c.ρ = np.random.uniform(fov / 10, fov) * u.mas
+                    c.θ = rng.uniform(0, 2 * np.pi) * u.rad
+                    c.ρ = rng.uniform(fov / 10, fov) * u.mas
 
             outs_h0 = ctx_h0.observe()
             outs_h1 = ctx_h1.observe()
@@ -106,8 +112,7 @@ def get_vectors(
     if progress_callback:
         progress_callback(1.0)
     else:
-        print("✅ Vectors generation complete")
-
+        logger.info("Vectors generation complete")
     if flatten:
         return (np.concatenate(T0), np.concatenate(T1))
     else:

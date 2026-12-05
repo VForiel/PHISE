@@ -1,7 +1,11 @@
+"""Target star and its companions."""
+
 from copy import deepcopy as copy
 
 import astropy.units as u
 
+from ..aliases import ascii_aliases
+from ..units import quantity
 from .companion import Companion
 
 
@@ -51,7 +55,7 @@ class CompanionList(list):
                 raise TypeError("Only Companion objects can be added to CompanionList")
         super().extend(companions)
 
-    def __setitem__(self, index, companion: Companion):
+    def __setitem__(self, index, companion: Companion):  # type: ignore[override]
         """Set an item after type checking.
 
         Args:
@@ -64,7 +68,7 @@ class CompanionList(list):
             raise TypeError("Only Companion objects can be assigned in CompanionList")
         super().__setitem__(index, companion)
 
-    def insert(self, index: int, companion: Companion):
+    def insert(self, index: int, companion: Companion):  # type: ignore[override]
         """Insert a companion after type checking.
 
         Args:
@@ -79,6 +83,7 @@ class CompanionList(list):
         super().insert(index, companion)
 
 
+@ascii_aliases(flux="f", declination="δ")
 class Target:
     """Target star with declination, spectral flux, and companions.
 
@@ -89,7 +94,7 @@ class Target:
         name (str, optional): Target name (default: "Unnamed Target").
     """
 
-    __slots__ = ("_parent_ctx", "_f", "_f_unit", "_δ", "_δ_unit", "_companions", "_name")
+    __slots__ = ("_parent_ctx", "_f", "_δ", "_companions", "_name")
 
     def __init__(
         self,
@@ -120,65 +125,21 @@ class Target:
 
     @property
     def f(self) -> u.Quantity:
-        """Spectral flux (W m^-2 nm^-1).
-
-        Returns:
-            u.Quantity: Spectral flux density converted to W/m^2/nm when set.
-        """
-        return (self._f * u.W / u.m**2 / u.nm).to(self._f_unit)
+        """Spectral flux density of the star (e.g. ``1e-12 * u.W / u.m**2 / u.nm``)."""
+        return self._f
 
     @f.setter
     def f(self, f: u.Quantity):
-        """Set spectral flux.
-
-        Args:
-            f (u.Quantity): Flux in a convertible spectral density unit.
-
-        Raises:
-            TypeError: If not an ``astropy.units.Quantity``.
-            ValueError: If not convertible to W/m^2/nm.
-        """
-        if not isinstance(f, u.Quantity):
-            raise TypeError("f must be an astropy Quantity")
-        try:
-            new_f = f.to(u.W / u.m**2 / u.nm).value
-        except u.UnitConversionError:
-            raise ValueError("f must be in spectral flux units (equivalent to W/m^2/nm)")
-        self._f_unit = f.unit
-        self._f = new_f
-        if self.parent_ctx is not None:
-            self.parent_ctx._update_pf()
+        self._f = quantity(f, u.W / u.m**2 / u.nm, "f", nonnegative=True)
 
     @property
     def δ(self) -> u.Quantity:
-        """Declination (degrees).
-
-        Returns:
-            u.Quantity: Declination in degrees.
-        """
-        return (self._δ * u.deg).to(self._δ_unit)
+        """Declination of the star."""
+        return self._δ
 
     @δ.setter
     def δ(self, δ: u.Quantity):
-        """Set declination.
-
-        Args:
-            δ (u.Quantity): Declination in a convertible angular unit.
-
-        Raises:
-            TypeError: If not an ``astropy.units.Quantity``.
-            ValueError: If not convertible to degrees.
-        """
-        if not isinstance(δ, u.Quantity):
-            raise TypeError("δ must be an astropy Quantity")
-        try:
-            new_δ = δ.to(u.deg).value
-        except u.UnitConversionError:
-            raise ValueError("δ must be in degrees")
-        self._δ_unit = δ.unit
-        self._δ = new_δ
-        if self.parent_ctx is not None:
-            self.parent_ctx._update_p()
+        self._δ = quantity(δ, u.deg, "δ")
 
     @property
     def companions(self) -> list[Companion]:
@@ -204,7 +165,7 @@ class Target:
         try:
             companions = CompanionList(companions)
         except TypeError:
-            raise TypeError("companions must be a list of Companion or a CompanionList objects")
+            raise TypeError("companions must be a list of Companion or a CompanionList objects") from None
         self._companions = copy(companions)
         for companion in self._companions:
             companion._parent_target = self
@@ -233,7 +194,7 @@ class Target:
         self._name = name
 
     @property
-    def parent_ctx(self) -> list:
+    def parent_ctx(self):
         """Parent observing context (read-only).
 
         Returns:

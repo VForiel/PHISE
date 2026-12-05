@@ -86,17 +86,11 @@ ignore = ["E501", "E741", "E743", "B008"]
 # Legacy code of version 0.1, not yet brought to these rules. Remove each entry when its module is rewritten.
 "src/phise/classes/archs/n4x4_*.py" = ["B904", "E721", "E722"]
 "src/phise/classes/archs/superkn.py" = ["B904", "E721", "E722"]
-"src/phise/classes/camera.py" = ["B904", "NPY002"]
-"src/phise/classes/chip_new.py" = ["NPY002"]
-"src/phise/classes/companion.py" = ["B904"]
+"src/phise/classes/camera.py" = ["B904"]
 "src/phise/classes/context.py" = ["B028", "B904", "E402", "E721", "F401", "NPY002"]
-"src/phise/classes/interferometer.py" = ["B904"]
-"src/phise/classes/target.py" = ["B904"]
-"src/phise/classes/telescope.py" = ["B904"]
 "src/phise/modules/calibration/trialerror.py" = ["F841"]
 "src/phise/modules/laugiergram.py" = ["B905"]
-"src/phise/modules/ml.py" = ["B018", "NPY002"]
-"src/phise/modules/phase.py" = ["NPY002"]
+"src/phise/modules/ml.py" = ["B018", "E402", "NPY002"]  # deprecated, replaced by phise.ml
 "src/phise/modules/roc.py" = ["E402", "NPY002", "NPY201"]
 "src/phise/modules/test_statistics.py" = ["E402", "NPY002"]
 
@@ -109,12 +103,7 @@ exclude = [
     "src/phise/classes/archs",
     "src/phise/classes/camera.py",
     "src/phise/classes/chip.py",
-    "src/phise/classes/chip_new.py",
-    "src/phise/classes/companion.py",
     "src/phise/classes/context.py",
-    "src/phise/classes/interferometer.py",
-    "src/phise/classes/target.py",
-    "src/phise/classes/telescope.py",
     "src/phise/examples/contexts/PHOB.py",
     "src/phise/modules/calibration/obstruction.py",
     "src/phise/modules/coordinates.py",

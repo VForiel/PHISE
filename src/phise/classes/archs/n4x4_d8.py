@@ -8,11 +8,14 @@ try:
 except Exception:
     pass
 
+import logging
+import warnings
+
+from ...aliases import ascii_aliases
 from ...modules.phase import bound
 from ..chip import Chip
 
-
-class PhaseList(np.ndarray): ...
+logger = logging.getLogger(__name__)
 
 
 # ==============================================================================
@@ -158,6 +161,7 @@ def process_outputs_jit(out: np.ndarray[complex]) -> np.ndarray[float]:
 # ==============================================================================
 
 
+@ascii_aliases(set_points="φ", manufacturing_errors="σ", design_wavelength="λ0")
 class N4x4_D8(Chip):
     """Kernel nuller representation for 4 telescopes.
 
@@ -377,7 +381,7 @@ class N4x4_D8(Chip):
             None: Updates ``self.output_order`` in place.
         """
         # Warning not implemented
-        print("Warning: rebind_outputs is not implemented")
+        warnings.warn("rebind_outputs is not implemented for this chip", stacklevel=2)
         pass
 
     # Input properties --------------------------------------------------------
@@ -636,8 +640,7 @@ class N4x4_D8(Chip):
         Δφ = ctx.interferometer.λ / 4
         while Δφ > ε:
             if verbose:
-                print(f"--- New iteration --- Δφ={Δφ:.2e}")
-
+                logger.info(f"--- New iteration --- Δφ={Δφ:.2e}")
             for i in range(8):
                 log = ""
 
@@ -678,8 +681,7 @@ class N4x4_D8(Chip):
                     log += " = "
 
                 if verbose:
-                    print(log)
-
+                    logger.info(log)
             Δφ *= β
 
         metric_history = np.array(metric_history)
@@ -867,7 +869,6 @@ class N4x4_D8(Chip):
             axs[1, 2].axis("off")
 
             if save_as:
-                from ..utils import save_plot
+                from ...modules.utils import save_plot
 
                 save_plot(save_as, "obstruction_calibration.png")
-            plt.show()

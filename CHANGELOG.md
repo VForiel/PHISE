@@ -25,6 +25,18 @@ with an identifier `Cn`.
   `PA = 90° − θ_old` (correction C8).
 - The LIFE preset observes at 4 µm (`get_LIFE(λ=1.55 * u.um)` for the former wavelength); presets take a `seed`.
 
+### Changed (continued)
+
+- Quantities are kept exactly as given (value and unit) instead of being stored in internal units and
+  converted back; parameters are checked by `phise.units` with messages naming the parameter and the expected unit;
+  negative or zero wavelengths, bandwidths, areas, exposure times, separations and pistons are rejected; NumPy
+  numbers are accepted for dimensionless parameters.
+
+- Library code logs through `logging` (logger `phise.*`) instead of printing; progress and verbose messages are
+  INFO records (`logging.basicConfig(level=logging.INFO)` to see them). Plotting functions return their figure
+  instead of calling `plt.show()`; `plot_projected_positions` accepts `ax=`; `coordinates.plot_uv_map(N, fov)`
+  works again; `Chip.laugiergram(show=...)` ignores `show`.
+
 ### Fixed
 
 Physics corrections:
@@ -42,11 +54,27 @@ Physics corrections:
 
 ### Added
 
+- Contexts saved and loaded as readable JSON with units (`ctx.save(path)`, `Context.load(path)`, `phise.io`);
+  `phise.results.Result`: arrays with named axes, units and metadata, saved as `.npz` without pickle.
+- ASCII aliases of the Greek parameters (`wavelength` for `λ`, `piston_rms` for `Γ`, `position_angle` for `θ`…),
+  as keyword arguments and attributes, listed in the documentation (`docs/aliases.md`).
 - `SVLTI` preset (VLTI without atmosphere); independent validation suite (`tests/validation`).
+- Reproducible random numbers: `Context(seed=…)`, `Camera(seed=…)`, `rng=` arguments of `observe`, `get_flux`,
+  `get_image`, `take_dark`, `get_vectors`, `generate_data` and `phase.perturb`; independent streams for the piston
+  and the detector; copies of a context get derived streams. The global NumPy state is no longer used.
+- Explicit public API: `__all__` in `phise`, `phise.classes`, `phise.modules`, `phise.examples.contexts`; names
+  exposed by the star imports of 0.1 (`phise.telescope`, `phise.superkn`…) stay available.
+- `Context.copy()` and `Context.replace(**changes)`; projected positions and photon rates are computed on demand.
 
 ### Removed
 
 - Commented-out legacy code of `phise.modules.mmi`.
+- Unfinished drafts `phise.classes.chip_new` and `phise.classes.subcomponents` (never functional)
+  and the empty `PhaseList` classes.
+
+### Deprecated
+
+- `phise.modules.ml` (TensorFlow): replaced by `phise.ml` (JAX).
 
 ## [0.1.1]
 

@@ -6,6 +6,15 @@ rely on external variables/functions (``L``, ``STAR_SIGNALS``,
 ``kn_fields_jit``, etc.). They are not executed during documentation builds.
 """
 
+import warnings
+
+warnings.warn(
+    "phise.modules.ml is deprecated: machine learning moves to phise.ml (JAX)",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+
 import matplotlib.pyplot as plt
 import numpy as np
 

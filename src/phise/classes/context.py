@@ -1,4 +1,7 @@
+"""Observation context: interferometer, target, observing conditions and the simulation of observations."""
+
 import math
+from copy import deepcopy
 from copy import deepcopy as copy
 
 import astropy.constants as const
@@ -21,6 +24,7 @@ except Exception:
     plt = None
 from io import BytesIO
 
+from ..aliases import ascii_aliases, rename_aliases
 from ..modules import phase
 from ..modules.calibration import calibrate_gen as _calibrate_gen
 from ..modules.calibration import calibrate_obs as _calibrate_obs
@@ -39,6 +43,7 @@ from ..modules.transmission_map import (
 from ..modules.transmission_map import (
     plot_transmission_maps as _plot_transmission_maps,
 )
+from ..units import quantity
 from .camera import _pixel_fractions
 
 # Internal libs
@@ -46,6 +51,7 @@ from .interferometer import Interferometer
 from .target import Target
 
 
+@ascii_aliases(hour_angle_span="Δh", piston_rms="Γ")
 class Context:
     """
     Observation context holding instrument, target and acquisition settings.
@@ -58,22 +64,20 @@ class Context:
         Γ (u.Quantity): RMS cophasing error (length quantity).
         monochromatic (bool): If ``True``, use monochromatic approximation.
         name (str): Human-readable context name.
+        seed (int | None): Seed of the random numbers (piston and detector noise). ``None`` draws fresh entropy.
     """
 
     __slots__ = (
-        "_initialized",
         "_interferometer",
         "_target",
         "_h",
-        "_h_unit",
         "_Δh",
-        "_Δh_unit",
         "_Γ",
-        "_Γ_unit",
         "_name",
-        "_p",
-        "_pf",
         "_monochromatic",
+        "_seed",
+        "_piston_rng",
+        "_detector_rng",
     )
 
     def __init__(
@@ -85,24 +89,17 @@ class Context:
         Γ: u.Quantity,
         monochromatic=False,
         name: str = "Unnamed Context",
+        seed: int | np.random.SeedSequence | None = None,
     ):
 
-        self._initialized = False
-
-        self.interferometer = copy(interferometer)
-        self.interferometer._parent_ctx = self
-        self.target = copy(target)
-        self.target._parent_ctx = self
+        self.interferometer = interferometer
+        self.target = target
         self.h = h
         self.Δh = Δh
         self.Γ = Γ
         self.monochromatic = monochromatic
         self.name = name
-
-        self._update_p()  # define self.p
-        self._update_pf()  # define self.pf
-
-        self._initialized = True
+        self.seed = seed
 
     # To string ---------------------------------------------------------------
 
@@ -132,9 +129,7 @@ class Context:
         if not isinstance(interferometer, Interferometer):
             raise TypeError("interferometer must be an Interferometer object")
         self._interferometer = copy(interferometer)
-        self.interferometer._parent_ctx = self
-        if self._initialized:
-            self._update_p()
+        self._interferometer._parent_ctx = self
 
     # Target property ---------------------------------------------------------
 
@@ -150,9 +145,7 @@ class Context:
         if not isinstance(target, Target):
             raise TypeError("target must be a Target object")
         self._target = copy(target)
-        self.target._parent_ctx = self
-        if self._initialized:
-            self._update_p()
+        self._target._parent_ctx = self
 
     # Chip shortcut -----------------------------------------------------------
 
@@ -174,92 +167,57 @@ class Context:
     def camera(self, camera):
         self.interferometer.camera = camera
 
-    # h property --------------------------------------------------------------
+    # Observation parameters --------------------------------------------------
 
     @property
     def h(self) -> u.Quantity:
-        """
-        Local hour angle (central time) of the observation.
-        """
-        return (self._h * u.hourangle).to(self._h_unit)
+        """Hour angle at the middle of the observation."""
+        return self._h
 
     @h.setter
     def h(self, h: u.Quantity):
-        if type(h) != u.Quantity:
-            raise TypeError("h must be a Quantity")
-        try:
-            new_h = h.to(u.hourangle).value
-        except u.UnitConversionError:
-            raise ValueError("h must be in a hourangle unit")
-        self._h_unit = h.unit
-        self._h = new_h
-        if self._initialized:
-            self._update_p()
-
-    # Δh property -------------------------------------------------------------
+        self._h = quantity(h, u.hourangle, "h")
 
     @property
     def Δh(self) -> u.Quantity:
-        """
-        Time/Hour-angle span of the observation.
-        """
-        return (self._Δh * u.hourangle).to(self._Δh_unit)
+        """Hour-angle span of the observation (at least one exposure time)."""
+        return self._Δh
 
     @Δh.setter
     def Δh(self, Δh: u.Quantity):
-        if type(Δh) != u.Quantity:
-            raise TypeError("Δh must be a Quantity")
-        try:
-            new_Δh = Δh.to(u.hourangle).value
-        except u.UnitConversionError:
-            raise ValueError("Δh must be in a hourangle unit")
-        if new_Δh < (e := self.interferometer.camera.e.to(u.hour).value):
-            raise ValueError(f"Δh must be upper or equal to the exposure time {e}")
-        self._Δh = new_Δh
-        self._Δh_unit = Δh.unit
-
-    # Γ property --------------------------------------------------------------
+        Δh = quantity(Δh, u.hourangle, "Δh")
+        e = self.interferometer.camera.e
+        if Δh.to_value(u.hourangle) < e.to_value(u.hour):
+            raise ValueError(f"Δh must be at least the exposure time ({e}), got {Δh}")
+        self._Δh = Δh
 
     @property
     def Γ(self) -> u.Quantity:
-        """
-        Upstream piston RMS (in length units) during the observation.
-        """
-        return (self._Γ * u.m).to(self._Γ_unit)
+        """RMS of the piston residual of each telescope (optical path, e.g. ``100 * u.nm``)."""
+        return self._Γ
 
     @Γ.setter
     def Γ(self, Γ: u.Quantity):
-        if type(Γ) != u.Quantity:
-            raise TypeError("Γ must be a Quantity")
-        try:
-            new_Γ = Γ.to(u.m).value
-        except u.UnitConversionError:
-            raise ValueError("Γ must be in a distance unit")
-        self._Γ = new_Γ
-        self._Γ_unit = Γ.unit
+        self._Γ = quantity(Γ, u.m, "Γ", nonnegative=True)
 
     # p property --------------------------------------------------------------
 
     @property
     def p(self) -> u.Quantity:
-        """
-        (Read-only) Projected telescope positions in a plane perpendicular to the line of sight.
-        """
-        return self._p * u.m
+        """(Read-only) Projected telescope positions on the plane perpendicular to the line of sight.
 
-    @p.setter
-    def p(self, _):
-        raise ValueError(
-            "p is a read-only property. Use _update_p() to set it accordingly to the other parameters in this context."
-        )
-
-    def _update_p(self):
+        Computed from the current hour angle, latitude, declination and telescope positions. Shape
+        ``(n_telescopes, 2)``: east and north components.
+        """
         h = self.h.to(u.rad).value
         l = self.interferometer.l.to(u.rad).value
         δ = self.target.δ.to(u.rad).value
-        r = np.array([i.r.to(u.m).value for i in self.interferometer.telescopes])
+        r = np.array([t.r.to(u.m).value for t in self.interferometer.telescopes])
+        return project_position_jit(r, h, l, δ) * u.m
 
-        self._p = project_position_jit(r, h, l, δ)
+    @p.setter
+    def p(self, _):
+        raise ValueError("p is read-only: it follows the hour angle, the target and the telescope positions.")
 
     # monochromatic property --------------------------------------------------
 
@@ -295,34 +253,109 @@ class Context:
 
     @property
     def pf(self) -> u.Quantity:
+        """(Read-only) Photon rate collected by each telescope, shape ``(n_telescopes,)``.
+
+        For a flat spectral flux ``f`` over the band ``Δλ`` at wavelength ``λ``, a telescope of area ``a`` with a
+        throughput ``η`` collects ``N = η f a Δλ λ / (h c)`` photons per second.
         """
-        (Read-only) Photon flux per telescope. Shape: (n_telescopes,)
-        """
-        if not hasattr(self, "_pf"):
-            raise AttributeError("pf is not defined.")
-        return self._pf
+        f = self.target.f.to(u.W / u.m**2 / u.nm)
+        λ = self.interferometer.λ.to(u.m)
+        Δλ = self.interferometer.Δλ.to(u.nm)
+        a = np.array([t.a.to(u.m**2).value for t in self.interferometer.telescopes]) * u.m**2
+        power = self.interferometer.η * f * a * Δλ
+        return (power * λ / (const.h * const.c)).to(1 / u.s)
 
     @pf.setter
     def pf(self, pf: u.Quantity):
-        raise ValueError("pf is a read-only property.")
+        raise ValueError("pf is read-only: it follows the target flux, the band and the telescope areas.")
+
+    def _update_p(self):
+        """Kept for scripts written for version 0.1: ``p`` is now computed on demand."""
 
     def _update_pf(self):
-        f = self.target.f.to(u.W / u.m**2 / u.nm)
-        λ = self.interferometer.λ.to(u.m)
-        η = self.interferometer.η
-        Δλ = self.interferometer.Δλ.to(u.nm)
-        a = np.array([i.a.to(u.m**2).value for i in self.interferometer.telescopes]) * u.m**2
-        h = const.h
-        c = const.c
+        """Kept for scripts written for version 0.1: ``pf`` is now computed on demand."""
 
-        # Monochromatic case
-        if Δλ == 0:
-            Δλ = 1 * u.nm
+    # Random numbers ----------------------------------------------------------
 
-        p = η * f * a * Δλ  # Optical power [W]
+    @property
+    def seed(self):
+        """Seed of the random numbers of this context.
 
-        self._pf = p * λ / (h * c)  # Photon flux [photons/s] (array of (n_telescopes,))
-        self._pf = self._pf.to(1 / u.s)
+        Setting it restarts independent streams: one for the atmospheric piston, one for the detector noise, and
+        one that reseeds the camera of the interferometer (its master dark is acquired again). Changing the camera
+        therefore does not change the piston of the following frames.
+        """
+        return self._seed
+
+    @seed.setter
+    def seed(self, seed):
+        self._seed = seed
+        self._piston_rng, self._detector_rng, camera_rng = np.random.default_rng(seed).spawn(3)
+        self.camera.reseed(camera_rng)
+
+    def __deepcopy__(self, memo):
+        """Copy every component; the copy gets its own random streams, derived from those of the original.
+
+        Sharing the state of the generators would make copies draw exactly the same noise (for instance the H0
+        and H1 contexts of a detection study); deriving them keeps runs reproducible.
+        """
+        other = type(self).__new__(type(self))
+        memo[id(self)] = other
+        for slot in type(self).__slots__:
+            object.__setattr__(other, slot, deepcopy(getattr(self, slot), memo))
+        other._piston_rng = self._piston_rng.spawn(1)[0]
+        other._detector_rng = self._detector_rng.spawn(1)[0]
+        return other
+
+    # Saving ------------------------------------------------------------------
+
+    def to_dict(self) -> dict:
+        """JSON-compatible description of this context (see :mod:`phise.io`)."""
+        from ..io import context_to_dict
+
+        return context_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Context":
+        """Context described by the output of :meth:`to_dict`."""
+        from ..io import context_from_dict
+
+        return context_from_dict(data)
+
+    def save(self, path) -> None:
+        """Write this context to a JSON file."""
+        from ..io import save_context
+
+        save_context(self, path)
+
+    @classmethod
+    def load(cls, path) -> "Context":
+        """Read a context written by :meth:`save`."""
+        from ..io import load_context
+
+        return load_context(path)
+
+    # Copies ------------------------------------------------------------------
+
+    def copy(self) -> "Context":
+        """Independent copy of this context and of all its components."""
+        return copy(self)
+
+    def replace(self, **changes) -> "Context":
+        """Copy of this context with some of its parameters changed.
+
+        Example: ``ctx.replace(h=1 * u.hourangle, Γ=10 * u.nm)``. Accepted names: ``interferometer``, ``target``,
+        ``h``, ``Δh``, ``Γ``, ``monochromatic``, ``name``, ``seed``, and the ASCII aliases.
+        """
+        changes = rename_aliases(changes, self.ASCII_ALIASES)
+        allowed = ("interferometer", "target", "h", "Δh", "Γ", "monochromatic", "name", "seed")
+        unknown = sorted(set(changes) - set(allowed))
+        if unknown:
+            raise TypeError(f"unknown context parameter(s): {', '.join(unknown)}; accepted: {', '.join(allowed)}")
+        other = self.copy()
+        for name, value in changes.items():
+            setattr(other, name, value)
+        return other
 
     def get_reference_exposure_time(
         self,
@@ -379,7 +412,7 @@ class Context:
 
         # Total photon flux from all telescopes (ideal coupling: all photons
         # reach one output).
-        total_photon_flux = float(np.sum(self._pf).to(1 / u.s).value)
+        total_photon_flux = float(np.sum(self.pf).to(1 / u.s).value)
 
         # Fraction of the output falling on the brightest pixel: the central one for an odd grid, the whole
         # output for a single photometric pixel (same pixel model as the camera).
@@ -420,19 +453,20 @@ class Context:
         N: int = 11,
         return_image=False,
         save_as: str = None,
+        ax=None,
     ):
-        """Plot telescope positions over time.
+        """Plot the projected telescope positions over the observation.
 
         Args:
-            N (int): Number of positions to plot.
-            return_image (bool): If ``True``, return an image buffer instead of
-                displaying it.
+            N (int): Number of hour angles to plot.
+            return_image (bool): If ``True``, return a PNG image buffer instead of the figure.
             save_as (str): Path to save the plot.
+            ax (matplotlib.axes.Axes, optional): Axes to draw on; a new figure by default.
 
         Returns:
-            Optional[bytes]: PNG image buffer when ``return_image=True``; otherwise ``None``.
+            matplotlib.figure.Figure | bytes: The figure, or PNG bytes when ``return_image=True``.
         """
-        _, ax = plt.subplots()
+        fig, ax = plt.subplots() if ax is None else (ax.figure, ax)
 
         h_range = np.linspace(self.h - self.Δh / 2, self.h + self.Δh / 2, N, endpoint=True)
 
@@ -456,14 +490,16 @@ class Context:
         ax.set_xlabel(f"x [{self.p.unit}]")
         ax.set_ylabel(f"y [{self.p.unit}]")
         ax.set_title(f"Projected telescope positions over the time ({ctx.Δh.to(u.hourangle).value * u.h} long)")
-        plt.legend()
+        ax.legend()
 
+        if save_as:
+            utils.save_plot(save_as, "projected_positions.png", fig=fig)
         if return_image:
             buffer = BytesIO()
-            plt.savefig(buffer, format="png")
-            plt.close()
+            fig.savefig(buffer, format="png")
+            plt.close(fig)
             return buffer.getvalue()
-        plt.show()
+        return fig
 
     # Transmission maps -------------------------------------------------------
 
@@ -585,11 +621,11 @@ class Context:
 
     # Observation -------------------------------------------------------------
 
-    def _draw_pistons(self, upstream_pistons: u.Quantity | None = None) -> np.ndarray:
+    def _draw_pistons(self, upstream_pistons: u.Quantity | None, rng: np.random.Generator) -> np.ndarray:
         """Piston of each telescope in nm: the given values, or a random draw of RMS ``Γ``."""
         if upstream_pistons is not None:
             return upstream_pistons.to(u.nm).value
-        return np.random.normal(0, self.Γ.to(u.nm).value, size=len(self.interferometer.telescopes))
+        return rng.normal(0, self.Γ.to(u.nm).value, size=len(self.interferometer.telescopes))
 
     def _output_rates(self, pistons: np.ndarray) -> np.ndarray:
         """Noiseless photon rate of each chip output (photons/s) at the central wavelength.
@@ -621,20 +657,19 @@ class Context:
             ctx_mono = copy(self)
             ctx_mono.interferometer.λ = λ
             ctx_mono.interferometer.Δλ = 1 * u.nm
-            ctx_mono._update_pf()
             densities[i] = ctx_mono._output_rates(pistons)
         return np.trapezoid(densities, λ_range.to(u.nm).value, axis=0)
 
-    def _detect(self, rates: np.ndarray, mode: str):
+    def _detect(self, rates: np.ndarray, mode: str, rng: np.random.Generator):
         """Detect each output with the camera: one exposure per output (``rates`` in photons/s)."""
         camera = self.interferometer.camera
         # The camera only uses the total intensity of the field it receives.
         fields = [np.array([np.sqrt(rate) + 0j]) for rate in rates]
         if mode == "flux":
-            return np.array([camera.get_flux(field) for field in fields])
+            return np.array([camera.get_flux(field, rng) for field in fields])
         if mode not in ("image", "demo"):
             raise ValueError(f"Unknown mode '{mode}'. Expected 'flux', 'image', or 'demo'.")
-        images = np.array([camera.get_image(field) for field in fields])
+        images = np.array([camera.get_image(field, rng) for field in fields])
         return images if mode == "image" else self._demo_figure(images)
 
     def _demo_figure(self, images: np.ndarray):
@@ -655,7 +690,9 @@ class Context:
         fig.tight_layout()
         return fig
 
-    def observe_monochromatic(self, upstream_pistons: u.Quantity = None, mode: str = "flux"):
+    def observe_monochromatic(
+        self, upstream_pistons: u.Quantity = None, mode: str = "flux", rng: np.random.Generator | None = None
+    ):
         """Observe the target with the monochromatic approximation.
 
         All the photons of the band are propagated at the central wavelength.
@@ -667,15 +704,24 @@ class Context:
                 photon counts per output), ``'image'`` (camera images per
                 output with shape ``(nb_outputs, resolution, resolution)``),
                 and ``'demo'`` (matplotlib Figure showing output images).
+            rng (Optional[numpy.random.Generator]): Generator for this observation; the streams of the context by
+                default.
 
         Returns:
             np.ndarray[float] | np.ndarray[int] | matplotlib.figure.Figure:
                 Depends on ``mode``.
         """
-        rates = self._output_rates(self._draw_pistons(upstream_pistons))
-        return self._detect(rates, mode)
+        piston_rng, detector_rng = self._streams(rng)
+        rates = self._output_rates(self._draw_pistons(upstream_pistons, piston_rng))
+        return self._detect(rates, mode, detector_rng)
 
-    def observe(self, spectral_samples=5, upstream_pistons: u.Quantity = None, mode: str = "flux"):
+    def observe(
+        self,
+        spectral_samples=5,
+        upstream_pistons: u.Quantity = None,
+        mode: str = "flux",
+        rng: np.random.Generator | None = None,
+    ):
         """Observe the target in this context.
 
         In polychromatic mode, the noiseless photon rates of each output are integrated over the band, then the
@@ -690,15 +736,24 @@ class Context:
                 output integrated over bandwidth, shape
                 ``(nb_outputs, resolution, resolution)``), and ``'demo'``
                 (matplotlib Figure showing output images).
+            rng (Optional[numpy.random.Generator]): Generator for this observation; the streams of the context by
+                default.
 
         Returns:
             np.ndarray[float] | np.ndarray[int] | matplotlib.figure.Figure:
                 Depends on ``mode``.
         """
         if self.monochromatic:
-            return self.observe_monochromatic(upstream_pistons=upstream_pistons, mode=mode)
-        rates = self._band_output_rates(self._draw_pistons(upstream_pistons), spectral_samples)
-        return self._detect(rates, mode)
+            return self.observe_monochromatic(upstream_pistons=upstream_pistons, mode=mode, rng=rng)
+        piston_rng, detector_rng = self._streams(rng)
+        rates = self._band_output_rates(self._draw_pistons(upstream_pistons, piston_rng), spectral_samples)
+        return self._detect(rates, mode, detector_rng)
+
+    def _streams(self, rng: np.random.Generator | None) -> tuple[np.random.Generator, np.random.Generator]:
+        """Generators of the piston and of the detector: the given one for both, or the streams of the context."""
+        if rng is not None:
+            return rng, rng
+        return self._piston_rng, self._detector_rng
 
     def observation_serie(
         self,

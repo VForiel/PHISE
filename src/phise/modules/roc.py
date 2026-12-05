@@ -1,14 +1,20 @@
+"""Receiver operating characteristic (ROC) curves of the test statistics."""
+
 import matplotlib.pyplot as plt
 import numpy as np
 
 plt.rcParams["image.origin"] = "lower"
+import logging
 from copy import deepcopy as copy
 
 import astropy.units as u
 from scipy import stats
 
+from ..rng import generator
 from . import utils
 from .test_statistics import ALL_TESTS
+
+logger = logging.getLogger(__name__)
 
 
 def _trapezoid_integral(y: np.ndarray, x: np.ndarray) -> float:
@@ -24,7 +30,13 @@ def _trapezoid_integral(y: np.ndarray, x: np.ndarray) -> float:
 
 
 def generate_data(
-    ctx_h1, ctx_h0=None, nmc: int = 1000, size: int = 1000, progress_callback=None, randomize_position: bool = False
+    ctx_h1,
+    ctx_h0=None,
+    nmc: int = 1000,
+    size: int = 1000,
+    progress_callback=None,
+    randomize_position: bool = False,
+    rng=None,
 ):
     """Generate two sets of statistic vectors under H0 and H1.
 
@@ -69,18 +81,18 @@ def generate_data(
     T1 = np.zeros((nb_raw + nb_proc, nmc, size))
 
     fov = ctx_h1.interferometer.fov.to(u.mas).value
+    rng = generator(rng)  # random companion positions
 
     for i in range(nmc):
         if progress_callback:
             progress_callback(i / nmc)
         else:
-            print(f"⌛ Generating vectors... {round(i / nmc * 100, 2)}%", end="\r")
-
+            logger.info(f"Generating vectors... {round(i / nmc * 100, 2)}%")
         for j in range(size):
             if randomize_position:
                 for c in ctx_h1.target.companions:
-                    c.θ = np.random.uniform(0, 2 * np.pi) * u.rad
-                    c.ρ = np.random.uniform(fov / 10, fov) * u.mas
+                    c.θ = rng.uniform(0, 2 * np.pi) * u.rad
+                    c.ρ = rng.uniform(fov / 10, fov) * u.mas
 
             raw_h0 = ctx_h0.observe()
             raw_h1 = ctx_h1.observe()
@@ -96,8 +108,7 @@ def generate_data(
     if progress_callback:
         progress_callback(1.0)
     else:
-        print("✅ Vectors generation complete")
-
+        logger.info("Vectors generation complete")
     return (T0, T1)
 
 
@@ -131,20 +142,21 @@ def compute_roc_curve(t0: np.ndarray, t1: np.ndarray, test: callable):
 
 
 def plot_roc_curves(t0: np.ndarray, t1: np.ndarray, tests: dict = ALL_TESTS, figsize=(6, 6), save_as=None):
-    plt.figure(figsize=figsize, constrained_layout=True)
+    """Figure with the ROC curve of each test statistic; the power of each test is logged at the INFO level."""
+    fig = plt.figure(figsize=figsize, constrained_layout=True)
     for name, test in tests.items():
         (pfa, pdet, thresholds) = compute_roc_curve(t0, t1, test)
         plt.plot(pfa, pdet, label=f"{name}")
         power = np.round(np.abs(_trapezoid_integral(pdet - pfa, pfa)) * 200, 2)
-        print(f"Power of {name}: {power}%")
+        logger.info(f"Power of {name}: {power}%")
     plt.plot([0, 1], [0, 1], "k--", label="Random")
     plt.xlabel("False Positive Rate")
     plt.ylabel("True Positive Rate")
     plt.title("ROC Curve")
     plt.legend()
     if save_as:
-        utils.save_plot(save_as, "roc_curves.png")
-    plt.show()
+        utils.save_plot(save_as, "roc_curves.png", fig=fig)
+    return fig
 
 
 # ==============================================================================
@@ -163,21 +175,20 @@ def neyman_pearson_lemma(ctx_h1, output_index, ctx_h0=None, save_as=None, tests=
 
     # Generate reference distribution using the numerical model ---------------
 
-    print("⌛ Generating distributions...")
+    logger.info("Generating distributions...")
     samples = 10_000
     bins = np.sqrt(samples).astype(int)
     h0_data_kn = np.empty(samples)
     h1_data_kn = np.empty(samples)
     for i in range(samples):
-        print(f"{(i + 1) / samples * 100:.2f}% ({i + 1}/{samples})", end="\r")
+        logger.info(f"{(i + 1) / samples * 100:.2f}% ({i + 1}/{samples})")
         outs_h0 = ctx_h0.observe()
         ker_h0 = ctx_h0.interferometer.chip.process_outputs(outs_h0)
         h0_data_kn[i] = np.concatenate([outs_h0, ker_h0])[output_index]
         outs_h1 = ctx_h1.observe()
         ker_h1 = ctx_h1.interferometer.chip.process_outputs(outs_h1)
         h1_data_kn[i] = np.concatenate([outs_h1, ker_h1])[output_index]
-    print("✅ Distributions generated.")
-
+    logger.info("Distributions generated.")
     # Cost function for imb fit -----------------------------------------------
 
     # def imb_cost(params, data):
@@ -239,10 +250,9 @@ def neyman_pearson_lemma(ctx_h1, output_index, ctx_h0=None, save_as=None, tests=
     plt.legend()
     if save_as:
         utils.save_plot(save_as, "distributions.png")
-    plt.show()
 
     # Generate random distributions from the fitted models
-    print("⌛ Generating random distributions from the fitted models...")
+    logger.info("Generating random distributions from the fitted models...")
     nmc = 1000
     samples = 1000
     t0_sim = np.empty((nmc, samples))
@@ -256,7 +266,7 @@ def neyman_pearson_lemma(ctx_h1, output_index, ctx_h0=None, save_as=None, tests=
     # t0_imb = np.empty((nmc, samples))
     # t1_imb = np.empty((nmc, samples))
     for i in range(nmc):
-        print(f"{(i + 1) / nmc * 100:.2f}% ({i + 1}/{nmc})", end="\r")
+        logger.info(f"{(i + 1) / nmc * 100:.2f}% ({i + 1}/{nmc})")
         #     t0_cauchy[i] = stats.cauchy.rvs(loc=x0, scale=γ0, size=samples)
         #     t1_cauchy[i] = stats.cauchy.rvs(loc=x1, scale=γ1, size=samples)
         #     t0_laplace[i] = stats.laplace.rvs(loc=μ0, scale=b0, size=samples)
@@ -293,9 +303,8 @@ def neyman_pearson_lemma(ctx_h1, output_index, ctx_h0=None, save_as=None, tests=
     #         # draw one sample from each fitted IMB for h0 and h1
     #         t0_imb[i, j] = sample_imb_random(μ_imb0, σ_imb0, ν_imb0)
     #         t1_imb[i, j] = sample_imb_random(μ_imb1, σ_imb1, ν_imb1)
-    print("✅ Random distributions generated.")
-    print("⌛ Plotting ROC curves...")
-
+    logger.info("Random distributions generated.")
+    logger.info("Plotting ROC curves...")
     # Define likelihood ratio tests for fitted distributions
     # def lr_cauchy(u, v):
     #     return np.sum(np.log((1 + ((u - x0) / γ0) ** 2) / (1 + ((u - x1) / γ1) ** 2)))
@@ -313,21 +322,21 @@ def neyman_pearson_lemma(ctx_h1, output_index, ctx_h0=None, save_as=None, tests=
     #     return np.sum(np.log(imb(u, μ_imb1, σ_imb1, ν_imb1) / imb(u, μ_imb0, σ_imb0, ν_imb0)))
 
     # Plot ROC curves
-    # print('📊 Simulated case:')
+    # logger.info('Simulated case:')
     # plot_rocs(t0_sim, t1_sim, tests=tests, figsize=(4, 4))
-    # print('📊 Cauchy case:')
+    # logger.info('Cauchy case:')
     # tests['Likelihood Ratio'] = lr_cauchy
     # plot_rocs(t0_cauchy, t1_cauchy, tests=tests, figsize=(4, 4))
-    # print('📊 Laplace case:')
+    # logger.info('Laplace case:')
     # tests['Likelihood Ratio'] = lr_laplace
     # plot_rocs(t0_laplace, t1_laplace, tests=tests, figsize=(4, 4))
-    # print('📊 Gennorm case:')
+    # logger.info('Gennorm case:')
     # tests['Likelihood Ratio'] = lr_gennorm
     # plot_rocs(t0_gennorm, t1_gennorm, tests=tests, figsize=(4, 4))
-    print("📊 KDE case:")
+    logger.info("KDE case:")
     tests["Likelihood Ratio"] = lr_kde
     plot_roc_curves(t0_sim, t1_sim, tests=tests, figsize=(4, 4))
-    # print('📊 IMB case:')
+    # logger.info('IMB case:')
     # tests['Likelihood Ratio'] = lr_imb
     # plot_rocs(t0_imb, t1_imb, tests=tests, figsize=(4, 4))
-    print("✅ ROC curves plotted.")
+    logger.info("ROC curves plotted.")

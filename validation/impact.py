@@ -34,7 +34,7 @@ def main() -> None:
     import phise
     from phise.classes import telescope
 
-    np.random.seed(0)
+    np.random.seed(0)  # noqa: NPY002 (version 0.1.1 draws from the global state)
     σ = np.abs(np.random.default_rng(0).normal(0, 10, 14)) * u.nm
 
     def scenario(name, contrast, with_companion=True):

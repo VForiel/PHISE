@@ -219,4 +219,3 @@ def calibrate_obs(
             from ..utils import save_plot
 
             save_plot(save_as, "obstruction_calibration.png")
-        plt.show()

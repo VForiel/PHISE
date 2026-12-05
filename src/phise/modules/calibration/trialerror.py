@@ -4,11 +4,15 @@ This module provides genetic algorithm optimization for phase shifter tuning
 in kernel nulling interferometers (SuperKN architecture).
 """
 
+import logging
+
 import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 
 from ..phase import bound
+
+logger = logging.getLogger(__name__)
 
 
 def calibrate_gen(
@@ -75,8 +79,7 @@ def calibrate_gen(
     Δφ = ctx.interferometer.λ / 4
     while Δφ > ε:
         if verbose:
-            print(f"--- New iteration --- Δφ={Δφ:.2e}")
-
+            logger.info(f"--- New iteration --- Δφ={Δφ:.2e}")
         for i in φb + φk:
             log = ""
 
@@ -146,8 +149,7 @@ def calibrate_gen(
                     log += " = "
 
             if verbose:
-                print(log)
-
+                logger.info(log)
         Δφ *= β
 
     ctx.interferometer.chip.φ = bound(ctx.interferometer.chip.φ, ctx.interferometer.λ)

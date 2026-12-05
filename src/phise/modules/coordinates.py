@@ -66,43 +66,33 @@ def get_maps(N: int, fov: u.Quantity) -> tuple[np.ndarray, np.ndarray, u.Quantit
     return x_map, y_map, θ_map, ρ_map
 
 
-def plot_uv_map(extent: tuple[float, float, float, float]):
-    """Display u, v, ρ and θ maps for a quick visual inspection.
-
-    Note:
-        This function internally generates the maps via ``get_maps`` and
-        displays them in a 2x2 figure. The ``extent`` argument controls the
-        (u, v) axis frame passed to ``matplotlib.pyplot.imshow``.
+def plot_uv_map(N: int = 101, fov: u.Quantity = 10 * u.mas):
+    """Figure with the normalised sky coordinates (x east, y north), the separation and the position angle maps.
 
     Args:
-        extent: Axis bounds (u_min, u_max, v_min, v_max) passed to imshow.
+        N: Number of pixels along each axis.
+        fov: Full field of view.
 
     Returns:
-        None. Shows a matplotlib figure.
+        matplotlib.figure.Figure: The figure.
     """
-    (x, y, θ, ρ) = get_maps()
-    (_, axs) = plt.subplots(2, 2, figsize=(13, 10))
-    im = axs[0, 0].imshow(x, extent=extent, cmap="viridis")
-    axs[0, 0].set_title("U map (px)")
-    axs[0, 0].set_xlabel("U")
-    axs[0, 0].set_ylabel("V")
-    plt.colorbar(im, ax=axs[0, 0])
-    im = axs[0, 1].imshow(y, extent=extent, cmap="viridis")
-    axs[0, 1].set_title("V map (px)")
-    axs[0, 1].set_xlabel("U")
-    axs[0, 1].set_ylabel("V")
-    plt.colorbar(im, ax=axs[0, 1])
-    im = axs[1, 0].imshow(ρ.value, extent=extent, cmap="viridis")
-    axs[1, 0].set_title(f"Theta map ({ρ.unit})")
-    axs[1, 0].set_xlabel("U")
-    axs[1, 0].set_ylabel("V")
-    plt.colorbar(im, ax=axs[1, 0])
-    im = axs[1, 1].imshow(θ.value, extent=extent, cmap="viridis")
-    axs[1, 1].set_title(f"Alpha map ({θ.unit})")
-    axs[1, 1].set_xlabel("U")
-    axs[1, 1].set_ylabel("V")
-    plt.colorbar(im, ax=axs[1, 1])
-    plt.show()
+    x, y, θ, ρ = get_maps(N=N, fov=fov)
+    half = fov.value / 2
+    extent = (-half, half, -half, half)
+    fig, axs = plt.subplots(2, 2, figsize=(13, 10))
+    maps = [
+        (x, "x (east, normalised)"),
+        (y, "y (north, normalised)"),
+        (ρ.value, f"Separation ({ρ.unit})"),
+        (θ.value, f"Position angle ({θ.unit})"),
+    ]
+    for ax, (image, title) in zip(axs.flat, maps, strict=True):
+        im = ax.imshow(image, extent=extent, cmap="viridis")
+        ax.set_title(title)
+        ax.set_xlabel(f"East offset ({fov.unit})")
+        ax.set_ylabel(f"North offset ({fov.unit})")
+        fig.colorbar(im, ax=ax)
+    return fig
 
 
 def ρθ_to_xy(ρ: u.Quantity, θ: u.Quantity, fov: u.Quantity) -> tuple[u.Quantity, u.Quantity]:

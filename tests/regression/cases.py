@@ -313,11 +313,20 @@ def phase_and_coordinates():
 # Stochastic cases -------------------------------------------------------------
 
 
+def _seed(obj, seed: int) -> None:
+    """Seed the random numbers: global state for 0.1.1, explicit seed from 0.2 on."""
+    np.random.seed(seed)
+    if hasattr(obj, "reseed"):
+        obj.reseed(seed)
+    elif hasattr(type(obj), "seed"):
+        obj.seed = seed
+
+
 @stochastic
 def camera_noise():
     """Photometric values of a noisy camera for a fixed field."""
-    np.random.seed(101)
     camera = Camera(e=10 * u.ms, ron=10.0, dc=100.0, qe=0.8, gain=2.0, fwc=1e5)
+    _seed(camera, 101)
     ψ = np.array([np.sqrt(2e5) + 0j, np.sqrt(5e4) + 0j])
     return {"flux": np.array([camera.get_flux(ψ) for _ in range(4000)])}
 
@@ -325,9 +334,9 @@ def camera_noise():
 @stochastic
 def observation_series():
     """Monochromatic series with piston and noisy camera on the VLTI (raw outputs and kernels)."""
-    np.random.seed(202)
     camera = Camera(e=1 * u.s, ron=10.0, dc=100.0, qe=0.8)
     ctx = _ctx(chip=_superkn(σ=_σ()), companions=_companions()[:1], camera=camera, Γ=100 * u.nm)
+    _seed(ctx, 202)
     outs = ctx.observation_serie(n=3000)[:, 0, :]
     kernels = np.array([ctx.chip.process_outputs(o) for o in outs])
     return {"outputs": outs, "kernels": kernels}
@@ -336,9 +345,9 @@ def observation_series():
 @stochastic
 def polychromatic_series():
     """Polychromatic observations with piston and noisy camera."""
-    np.random.seed(303)
     camera = Camera(e=1 * u.s, ron=10.0, dc=100.0, qe=0.8)
     ctx = _ctx(chip=_superkn(σ=_σ()), camera=camera, Γ=30 * u.nm, monochromatic=False)
+    _seed(ctx, 303)
     return {"outputs": np.array([ctx.observe(spectral_samples=5) for _ in range(1500)])}
 
 

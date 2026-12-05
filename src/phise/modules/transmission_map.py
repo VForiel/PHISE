@@ -19,6 +19,7 @@ Typical usage::
 
 from __future__ import annotations
 
+import logging
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -29,6 +30,8 @@ import numpy as np
 
 from ..classes.archs import superkn as _superkn
 from . import coordinates, utils
+
+logger = logging.getLogger(__name__)
 
 # Avoid circular imports: Context is imported only for type checking.
 if TYPE_CHECKING:
@@ -367,9 +370,9 @@ def plot_transmission_maps(
 
     Returns
     -------
-    (bytes, str) or None
-        PNG image bytes and throughput summary string when *return_plot* is
-        ``True``; ``None`` otherwise.
+    matplotlib.figure.Figure or (bytes, str)
+        The figure; or PNG image bytes and throughput summary string when *return_plot* is ``True``. The
+        throughput summary is also logged at the INFO level.
     """
     from ..classes.companion import Companion
 
@@ -388,7 +391,7 @@ def plot_transmission_maps(
     nb_raw_outs = ctx.interferometer.chip.nb_raw_outputs
     nb_processed_outs = ctx.interferometer.chip.nb_processed_outputs
     nb_columns = max(nb_raw_outs, nb_processed_outs)
-    _, axs = plt.subplots(2, nb_columns, figsize=(5 * nb_columns, 10))
+    fig, axs = plt.subplots(2, nb_columns, figsize=(5 * nb_columns, 10))
 
     fov = ctx.interferometer.fov
     extent = (-fov.value / 2, fov.value / 2, -fov.value / 2, fov.value / 2)
@@ -471,16 +474,16 @@ def plot_transmission_maps(
         )
 
     if save_as:
-        utils.save_plot(save_as, "transmission_maps.png")
+        utils.save_plot(save_as, "transmission_maps.png", fig=fig)
 
     if return_plot:
         plot = BytesIO()
-        plt.savefig(plot, format="png")
-        plt.close()
+        fig.savefig(plot, format="png")
+        plt.close(fig)
         return plot.getvalue(), transmissions
 
-    plt.show()
-    print(transmissions)
+    logger.info(transmissions)
+    return fig
 
 
 def plot_analytical_transmission_maps(
@@ -510,9 +513,9 @@ def plot_analytical_transmission_maps(
 
     Returns
     -------
-    (bytes, str) or None
-        PNG image bytes and throughput summary string when *return_plot* is
-        ``True``; ``None`` otherwise.
+    matplotlib.figure.Figure or (bytes, str)
+        The figure; or PNG image bytes and throughput summary string when *return_plot* is ``True``. The
+        throughput summary is also logged at the INFO level.
     """
     from ..classes.companion import Companion
 
@@ -528,7 +531,7 @@ def plot_analytical_transmission_maps(
         x, y = coordinates.ρθ_to_xy(ρ=c.ρ, θ=c.θ, fov=ctx.interferometer.fov)
         companions_pos.append((x * ctx.interferometer.fov / 2, y * ctx.interferometer.fov / 2))
 
-    _, axs = plt.subplots(2, 5, figsize=(25, 10))
+    fig, axs = plt.subplots(2, 5, figsize=(25, 10))
 
     fov_val = fov.value
     extent = (-fov_val / 2, fov_val / 2, -fov_val / 2, fov_val / 2)
@@ -602,13 +605,13 @@ def plot_analytical_transmission_maps(
         transmissions += ", ".join([f"K{i + 1}: {val * 100:.2f}%" for i, val in enumerate(k)]) + linebreak
 
     if save_as:
-        utils.save_plot(save_as, "analytical_transmission_maps.png")
+        utils.save_plot(save_as, "analytical_transmission_maps.png", fig=fig)
 
     if return_plot:
         plot = BytesIO()
-        plt.savefig(plot, format="png")
-        plt.close()
+        fig.savefig(plot, format="png")
+        plt.close(fig)
         return plot.getvalue(), transmissions
 
-    plt.show()
-    print(transmissions)
+    logger.info(transmissions)
+    return fig
