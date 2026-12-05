@@ -4,16 +4,10 @@
 
 PHISE was originally designed for the specific needs of a PhD thesis on photonic kernel nulling ([VForiel/PhD-Theory](https://github.com/VForiel/PhD-Theory)). Its scope reflects these needs.
 
-> ⚠️ **Development Status Warning**
-> 
-> PHISE is currently under active development as part of a PhD research project by Vincent Foriel. The package is **highly unstable** and subject to breaking changes at any time without notice. The API, functionalities, and internal architecture may change significantly as research progresses.
-> 
-> **Important notes:**
-> - This library is tightly coupled to ongoing thesis work and is not yet production-ready
-> - Documentation may not always reflect the current state of the code
-> - Use at your own risk
-> 
-> If you're visiting this documentation now, please be aware that you're looking at a work-in-progress research tool.
+> **Development status.** PHISE is approaching version 1.0: every change of a numerical result is listed in the
+> changelog, and the results of version 0.1.1 are frozen as a reference.
+> The API may still change before 1.0, with deprecation warnings; see the
+> [migration guide](migration.md).
 
 ## Overview
 
@@ -201,11 +195,11 @@ PHISE relies on two core modelling choices:
 
 | Domain | ✅ Supported | 🚧 Planned | ⛔ Out of scope |
 |---|---|---|---|
-| **Scene** | Star + any number of point-like companions with contrast, separation and position angle | | Resolved sources (stellar diameter, exozodiacal disk) |
-| **Spectrum** | Monochromatic or band-integrated observation (flat spectrum, sub-band sampling) | | Source-specific spectra: PHISE focuses on detection at a given wavelength, not on spectral characterisation |
-| **Array geometry** | 2D telescope layout projected with hour angle, declination and latitude; ideal delay lines | 3D layout, realistic delay lines | |
-| **Time** | Series of exposures over an hour-angle span | Earth rotation during an exposure | |
-| **Atmosphere** | Random Gaussian piston (RMS `Γ`) per telescope and per exposure | Piston with temporal coherence | |
+| **Scene** | Star + any number of point-like companions with contrast, separation and position angle (north through east) | | Resolved sources (stellar diameter, exozodiacal disk) |
+| **Spectrum** | Monochromatic or band-integrated observation; black-body or magnitude spectra, chromatic contrasts | | Spectral characterisation (retrieval of atmospheres) |
+| **Array geometry** | 2D or 3D stations projected with hour angle, declination and latitude; space arrays turning around the line of sight; ideal delay lines | Realistic delay lines | |
+| **Time** | Series of exposures over an hour-angle span; Earth rotation during an exposure | | |
+| **Atmosphere** | Piston per telescope: white Gaussian (RMS `Γ`), AR(1), given power spectrum or measured series | | |
 | **Light injection** | Single-mode field per telescope with global throughput `η` | Injection fluctuations (tip-tilt, Strehl) | Wavefront modelling: fields are scalar complex amplitudes |
 | **Photonic chip** | Complex transfer matrices, phase shifters, manufacturing errors, measured crosstalk | | |
 | **Detector** | Photon, dark and read-out noise, saturation, gain, Gaussian spot per output | | Non-linearity, pixel response non-uniformity, ADC effects |
@@ -220,19 +214,19 @@ This section details the physical model behind the table above, so that results 
 - There is no exozodiacal light, thermal background or sky background.
 
 ### Photon flux
-- The spectral flux `f` is assumed **flat over the band**. The photon rate per telescope is
+- The spectral flux `f(λ)` is flat (a quantity) or a spectrum (`phise.spectra`: black body, magnitude). The photon rate per telescope over a band `Δλ` is
   $\dot N_i = \eta\, f\, a_i\, \Delta\lambda\, \lambda / (h c)$, with a single global throughput `η` shared by all telescopes and achromatic.
 - **Monochromatic mode** (`monochromatic=True`): every photon of the band is propagated at the central wavelength `λ`. Bandwidth smearing is ignored.
-- **Polychromatic mode**: the band is sampled at `spectral_samples` wavelengths. Each sample is simulated as a monochromatic 1 nm sub-band, then the outputs are integrated with the trapezoidal rule.
+- **Polychromatic mode**: the band is sampled at `spectral_samples` wavelengths; the noiseless photon rates of a 1 nm band at each of them are integrated over the band (trapezoidal rule), then the detector reads each output once.
 
 ### Array geometry and injection
-- Telescope positions are **2D** (no altitude differences). They are projected onto the plane perpendicular to the line of sight using hour angle, declination and latitude.
+- Telescope positions are 2D or 3D (east, north, up). They are projected onto the plane perpendicular to the line of sight using hour angle, declination and latitude; a space array (no latitude) turns rigidly around the line of sight.
 - Delay lines are ideal: the on-axis star reaches all inputs in phase, apart from the piston error. Off-axis sources receive the geometric phase $2\pi\, p_i \sin\rho / \lambda$, where $p_i$ is the projected position along the source direction.
 - Each telescope delivers one **scalar single-mode field** of amplitude $\sqrt{\dot N_i}$. Injection-efficiency fluctuations, tip-tilt, scintillation and polarisation effects are not modelled.
 
 ### Atmosphere and time sampling
-- The residual piston is a **Gaussian OPD** of RMS `Γ`, drawn independently for each telescope and each exposure. It is frozen during the exposure, uncorrelated between exposures, and achromatic in length (no differential dispersion).
-- An observation of duration `Δh` is split into `Δh / e` **instantaneous snapshots**, where `e` is the exposure time. Earth rotation during an exposure is neglected.
+- The residual piston is a random OPD per telescope, achromatic in length: white Gaussian of RMS `Γ` by default, or an AR(1) process, a process of given power spectrum or a measured series (`ctx.piston`).
+- An observation of duration `Δh` is split into `Δh / e` exposures of duration `e`; Earth rotation during an exposure can be followed with `simulate(subexposures=k)`.
 
 ### Photonic chips
 Chips are modelled as **complex transfer matrices** acting on the input fields:
@@ -241,8 +235,8 @@ Chips are modelled as **complex transfer matrices** acting on the input fields:
 - Phase shifters and manufacturing errors (`φ`, `σ`) are pure, static OPDs. Material dispersion, thermal crosstalk and drift are not modelled.
 
 ### Detector
-- Each chip output falls on its **own detector area** as a centred 2D Gaussian spot of width `spot_size`.
-- The noise chain is: quantum efficiency → Poisson photon noise (Gaussian approximation above 2×10⁹ photons) → Poisson dark current → Gaussian read-out noise → hard full-well clipping → gain and rounding → subtraction of a master dark averaged over 1000 frames.
+- Each chip output falls on its own detector area as a centred 2D Gaussian spot of width `spot_size`, integrated over each pixel; a single-pixel camera counts the whole output.
+- The noise chain is: quantum efficiency → Poisson photon noise (Gaussian approximation above 2×10⁹ photons) → Poisson dark current → full-well clipping of the electrons → Gaussian read-out noise → gain and rounding → subtraction of a master dark averaged over 1000 frames.
 - Non-linearity, pixel response non-uniformity, ADC quantisation, excess noise factor and cosmic rays are not modelled.
 
 ## Development Notes
@@ -257,6 +251,7 @@ Chips are modelled as **complex transfer matrices** acting on the input fields:
 :maxdepth: 2
 
 quickstart.md
+migration.md
 aliases.md
 performance.md
 api_references.md

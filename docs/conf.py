@@ -24,7 +24,6 @@ exclude_patterns = [
     "_build",
     "Thumbs.db",
     ".DS_Store",
-    "specs",  # internal requirements and plan, written in French, not part of the user documentation
 ]
 
 html_theme = "breeze"

@@ -1,4 +1,4 @@
-# 🧩 API References
+# API reference
 
 PHISE include a core set of classes to model the main entities manipulated by the library and several modules providing additional functionalities.
 
@@ -37,4 +37,22 @@ modules/phase.md
 modules/signals.md
 modules/ml.md
 modules/test_statistics.md
+```
+
+```{toctree}
+:hidden:
+:maxdepth: 1
+:caption: Simulation and analysis (0.2)
+
+api/engine.md
+api/photonics.md
+api/detection.md
+api/ml.md
+api/perturbations.md
+api/spectra.md
+api/io.md
+api/results.md
+api/units.md
+api/aliases.md
+api/rng.md
 ```

@@ -73,7 +73,9 @@ def main() -> None:
         snr = np.abs(k1.mean(axis=0) - k0.mean(axis=0)) / k0.std(axis=0)
         ind[f"{name}: kernel signal-to-noise per frame, best kernel"] = float(snr.max())
         threshold = np.quantile(np.abs(k0).max(axis=1), 0.99)
-        ind[f"{name}: detection rate per frame at 1 % false alarms"] = float(np.mean(np.abs(k1).max(axis=1) > threshold))
+        ind[f"{name}: detection rate per frame at 1 % false alarms"] = float(
+            np.mean(np.abs(k1).max(axis=1) > threshold)
+        )
 
     calib = scenario("SVLTI", 1e-4, with_companion=False)
     calib.chip.σ = σ

@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use PHISE in scientific work, please cite it as below."
+title: "PHISE: PHotonic Interferometric Simulation for Exoplanets"
+type: software
+authors:
+  - family-names: Foriel
+    given-names: Vincent
+    email: vincent.foriel@gmail.com
+license: MIT
+repository-code: "https://github.com/VForiel/PHISE"
+url: "https://phise.readthedocs.io"
+keywords:
+  - astronomy
+  - nulling interferometry
+  - kernel nulling
+  - integrated photonics
+  - exoplanets

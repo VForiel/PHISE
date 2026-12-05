@@ -27,6 +27,16 @@ VERSION = 1
 
 def encode(value: Any) -> Any:
     """JSON-compatible form of a parameter value."""
+    if hasattr(value, "to_dict"):  # spectra, chip components
+        return {key: encode(item) for key, item in value.to_dict().items()}
+    if isinstance(value, (list, tuple)):
+        return [encode(item) for item in value]
+    if isinstance(value, dict):
+        return {key: encode(item) for key, item in value.items()}
+    if callable(value):
+        raise TypeError(
+            f"cannot save the function {value!r}: describe spectra with phise.spectra (BlackBody, Magnitude)"
+        )
     if isinstance(value, u.Quantity):
         return {"value": encode(value.value), "unit": (value.unit or u.dimensionless_unscaled).to_string()}
     if isinstance(value, np.ndarray):
@@ -49,7 +59,11 @@ def decode(value: Any) -> Any:
         return u.Quantity(number, u.Unit(value["unit"]))
     if isinstance(value, dict) and set(value) == {"real", "imag"}:
         return np.asarray(value["real"]) + 1j * np.asarray(value["imag"])
-    if value in ("inf", "-inf"):
+    if isinstance(value, dict) and "spectrum" in value:
+        from . import spectra
+
+        return spectra.from_dict({key: decode(item) for key, item in value.items()})
+    if isinstance(value, str) and value in ("inf", "-inf"):
         return float(value)
     return value
 
@@ -83,7 +97,7 @@ def context_to_dict(ctx) -> dict:
             "fov": encode(itf.fov),
             "η": itf.η,
             "telescopes": [_parameters(t) for t in itf.telescopes],
-            "chip": {"type": type(itf.chip).__name__, **_parameters(itf.chip)},
+            "chip": _chip_to_dict(itf.chip),
             "camera": _parameters(itf.camera, exclude=("seed",)),
         },
         "target": {
@@ -97,7 +111,7 @@ def context_to_dict(ctx) -> dict:
 
 def context_from_dict(data: dict):
     """Context described by ``data`` (output of :func:`context_to_dict`)."""
-    from .classes import Camera, Companion, Context, Interferometer, Target, Telescope, archs
+    from .classes import Camera, Companion, Context, Interferometer, Target, Telescope
 
     if data.get("format") != FORMAT:
         raise ValueError(f"not a PHISE context document (format {data.get('format')!r})")
@@ -110,8 +124,6 @@ def context_from_dict(data: dict):
         return cls(**{name: decode(value) for name, value in params.items()})
 
     itf = data["interferometer"]
-    chip = dict(itf["chip"])
-    chip_class = getattr(archs, chip.pop("type"))
     interferometer = Interferometer(
         name=itf["name"],
         l=None if itf["l"] is None else decode(itf["l"]),
@@ -120,7 +132,7 @@ def context_from_dict(data: dict):
         fov=decode(itf["fov"]),
         η=itf["η"],
         telescopes=[build(Telescope, t) for t in itf["telescopes"]],
-        chip=build(chip_class, chip),
+        chip=_chip_from_dict(itf["chip"]),
         camera=build(Camera, itf["camera"]),
     )
     target = Target(
@@ -139,6 +151,34 @@ def context_from_dict(data: dict):
         name=data["name"],
         seed=data.get("seed"),
     )
+
+
+def _chip_to_dict(chip) -> dict:
+    from .photonics import PhotonicChip
+
+    if isinstance(chip, PhotonicChip):
+        return {"type": "PhotonicChip", **encode(chip.to_dict())}
+    return {"type": type(chip).__name__, **_parameters(chip)}
+
+
+def _decode_tree(value):
+    if isinstance(value, list):
+        return [_decode_tree(item) for item in value]
+    if isinstance(value, dict) and not ({"value", "unit"} == set(value) or {"real", "imag"} == set(value)):
+        return {key: _decode_tree(item) for key, item in value.items()}
+    return decode(value)
+
+
+def _chip_from_dict(data: dict):
+    from .classes import archs
+    from .photonics import PhotonicChip
+
+    data = dict(data)
+    kind = data.pop("type")
+    if kind == "PhotonicChip":
+        decoded: Any = _decode_tree(data)
+        return PhotonicChip.from_dict(decoded)
+    return getattr(archs, kind)(**{name: decode(value) for name, value in data.items()})
 
 
 def save_context(ctx, path: str | Path) -> None:

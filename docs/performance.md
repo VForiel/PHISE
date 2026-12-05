@@ -5,7 +5,7 @@ are evaluated with array operations on blocks of 4096 frames, and blocks can run
 
 ```python
 ctx = phise.examples.contexts.get_VLTI().replace(seed=1)
-result = ctx.simulate(n_frames=1_000_000, n_jobs=4)   # same result whatever n_jobs
+result = ctx.simulate(n_frames=1_000_000, n_jobs=4)  # same result whatever n_jobs
 outputs, kernels = result["outputs"], result["kernels"]  # (hour angle, frame, output)
 ```
 

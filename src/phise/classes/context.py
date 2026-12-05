@@ -47,6 +47,7 @@ from ..modules.transmission_map import (
 )
 from ..perturbations import WhitePiston
 from ..results import Result
+from ..rng import generator
 from ..units import quantity
 from .camera import _pixel_fractions
 
@@ -355,6 +356,13 @@ class Context:
         from ..io import context_from_dict
 
         return context_from_dict(data)
+
+    def _description(self) -> dict | None:
+        """Description of the context for the metadata of results; None if it cannot be saved (Python functions)."""
+        try:
+            return self.to_dict()
+        except TypeError:
+            return None
 
     def save(self, path) -> None:
         """Write this context to a JSON file."""
@@ -800,6 +808,7 @@ class Context:
     def _streams(self, rng: np.random.Generator | None) -> tuple[np.random.Generator, np.random.Generator]:
         """Generators of the piston and of the detector: the given one for both, or the streams of the context."""
         if rng is not None:
+            rng = generator(rng)
             return rng, rng
         return self._piston_rng, self._detector_rng
 
@@ -881,7 +890,7 @@ class Context:
                 "hour_angles": ("hour_angle",),
             },
             units={"outputs": unit, "kernels": unit, "hour_angles": "hourangle"},
-            metadata={"seed": self.seed if isinstance(self.seed, int) else None, "context": self.to_dict()},
+            metadata={"seed": self.seed if isinstance(self.seed, int) else None, "context": self._description()},
         )
 
     def _simulate_block(

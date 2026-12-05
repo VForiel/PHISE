@@ -52,3 +52,18 @@ def test_result_round_trip(tmp_path):
     np.testing.assert_array_equal(loaded["outputs"], result["outputs"])
     assert loaded.axes == result.axes and loaded.units == result.units
     assert loaded.metadata["seed"] == 3 and loaded.metadata["phise"] == phise.__version__
+
+
+def test_context_with_a_generic_chip_and_a_spectrum_round_trip(tmp_path):
+    import astropy.units as u
+
+    from phise import photonics, spectra
+
+    ctx = contexts.get_VLTI()
+    ctx.chip = photonics.superkn(σ=np.linspace(0, 20, 14) * u.nm, chromatic="unitary")
+    ctx.target.f = spectra.blackbody(6000 * u.K, 1 * u.R_sun, 10 * u.pc)
+    path = tmp_path / "context.json"
+    ctx.save(path)
+    loaded = phise.Context.load(path)
+    np.testing.assert_array_equal(loaded.chip.matrix(1.6 * u.um), ctx.chip.matrix(1.6 * u.um))
+    np.testing.assert_allclose(loaded.pf.value, ctx.pf.value, rtol=1e-14)

@@ -2,15 +2,15 @@
 
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-[Semantic Versioning](https://semver.org/) from 1.0 on. Changes of numerical results are marked
-with an identifier `Cn`.
+[Semantic Versioning](https://semver.org/) from 1.0 on. Changes of numerical results are listed in the
+"Fixed" sections with an identifier `Cn`.
 
 ## [Unreleased]
 
 ### Added
 
-- Frozen reference of version 0.1.1 (`tests/reference/`, `tests/regression/`): no numerical result changes
-  without a correction listed in this changelog.
+- Frozen reference of version 0.1.1 (`tests/reference/`, `tests/regression/`): no numerical result
+  changes without a correction listed in this changelog.
 - Continuous integration (lint, typing, tests on Linux/Windows/macOS, docs) and PyPI publishing
   workflow; benchmarks (`benchmarks/run.py`).
 

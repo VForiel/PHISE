@@ -54,6 +54,9 @@ class Combiner:
         if self.base.shape != (len(self.guides), len(self.guides)):
             raise ValueError(f"a combiner on {len(self.guides)} guides needs a square matrix of that size")
 
+    def to_dict(self) -> dict:
+        return {"component": "combiner", "matrix": self.base, "guides": list(self.guides), "chromatic": self.chromatic}
+
     def matrix(self, λ: float, λ0: float) -> np.ndarray:
         if self.chromatic == "phase-scaling":
             return np.abs(self.base) * np.exp(1j * np.angle(self.base) * λ0 / λ)
@@ -78,6 +81,9 @@ class PhaseShifters:
         self.guides = tuple(guides)
         self.chromatic = chromatic
 
+    def to_dict(self) -> dict:
+        return {"component": "phase shifters", "guides": list(self.guides), "chromatic": self.chromatic}
+
     def matrix(self, λ: float, λ0: float, opd: np.ndarray) -> np.ndarray:
         wavelength = λ if self.chromatic else λ0
         return np.diag(np.exp(2j * np.pi * opd / wavelength))
@@ -90,6 +96,9 @@ class Delays:
         self.opd = np.asarray(opd, dtype=float)
         self.guides = tuple(guides)
 
+    def to_dict(self) -> dict:
+        return {"component": "delays", "opd": self.opd, "guides": list(self.guides)}
+
     def matrix(self, λ: float, λ0: float) -> np.ndarray:
         return np.diag(np.exp(-2j * np.pi * self.opd / λ))
 
@@ -100,12 +109,18 @@ class Splitter:
     def __init__(self, guide: int):
         self.guide = guide
 
+    def to_dict(self) -> dict:
+        return {"component": "splitter", "guide": self.guide}
+
 
 class Permutation:
     """Reorders the waveguides: output waveguide ``i`` is input waveguide ``order[i]``."""
 
     def __init__(self, order):
         self.order = tuple(order)
+
+    def to_dict(self) -> dict:
+        return {"component": "permutation", "order": list(self.order)}
 
 
 # Chip ----------------------------------------------------------------------------------------------------------------
@@ -154,6 +169,43 @@ class PhotonicChip(Chip):
 
     def __repr__(self) -> str:
         return f'{type(self).__name__} "{self.name}": {self.nb_inputs} inputs, {self.nb_raw_outputs} outputs'
+
+    def to_dict(self) -> dict:
+        """Description of the chip: parameters and layers (see :mod:`phise.io`)."""
+        return {
+            "n_inputs": self.nb_inputs,
+            "layers": [[component.to_dict() for component in layer] for layer in self.layers],
+            "λ0": self.λ0,
+            "φ": self.φ,
+            "σ": self.σ,
+            "kernels": self.kernels,
+            "output_labels": self._raw_output_labels,
+            "kernel_labels": self._processed_output_labels,
+            "name": self.name,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> PhotonicChip:
+        """Chip described by the output of :meth:`to_dict` (quantities and arrays already decoded)."""
+        builders = {
+            "combiner": lambda d: Combiner(d["matrix"], tuple(d["guides"]), d["chromatic"]),
+            "phase shifters": lambda d: PhaseShifters(tuple(d["guides"]), d["chromatic"]),
+            "delays": lambda d: Delays(d["opd"], tuple(d["guides"])),
+            "splitter": lambda d: Splitter(d["guide"]),
+            "permutation": lambda d: Permutation(d["order"]),
+        }
+        layers = [[builders[c["component"]](c) for c in layer] for layer in data["layers"]]
+        return cls(
+            data["n_inputs"],
+            layers,
+            data["λ0"],
+            data["φ"],
+            data["σ"],
+            np.asarray(data["kernels"]),
+            data["output_labels"],
+            data["kernel_labels"],
+            data["name"],
+        )
 
     @property
     def φ(self) -> u.Quantity:
