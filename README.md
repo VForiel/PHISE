@@ -40,9 +40,8 @@ maps = ctx.get_transmission_maps(N=100)  # transmission of every output over the
 
 PHISE represents the light collected by each telescope by one complex amplitude per source and per wavelength
 (single-mode waveguides, scalar fields), and every photonic component by a complex transfer matrix. Polarisation,
-wavefront optics and resolved sources (stellar diameter, exozodiacal disks) are out of scope; wavefront optics is
-the domain of [LUMOS](https://lumos.vincent.foriel.pro). The modelling choices and approximations are detailed in
-the [documentation](https://phise.readthedocs.io/).
+wavefront optics and resolved sources (stellar diameter, exozodiacal disks) are out of scope. The modelling choices
+and approximations are detailed in the [documentation](https://phise.readthedocs.io/).
 
 ## Reliability
 
@@ -59,3 +58,10 @@ the [documentation](https://phise.readthedocs.io/).
 - Contributions and reports are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). If you use PHISE, please cite it
   ([CITATION.cff](CITATION.cff)). You can support the project through
   [GitHub Sponsors](https://github.com/sponsors/VForiel).
+
+## AI disclosure
+
+PHISE is mostly written by hand: it was developed during my PhD, and I wanted to understand every part of it
+rather than use a black box. AI tools wrote most of the documentation (to keep it consistent with the code), helped
+to find bugs and propose optimizations, and wrote part of version 0.2 (corrections and some new modules, all checked
+by the validation suite); these commits are co-signed. More on the [credits page](docs/credits.md).

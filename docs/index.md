@@ -46,6 +46,7 @@ aliases.md
 performance.md
 api_references.md
 contribute.md
+credits.md
 ```
 
 ## Installation
