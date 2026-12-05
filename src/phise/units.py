@@ -8,6 +8,7 @@ Errors name the parameter, the expected kind of unit and the value received.
 from __future__ import annotations
 
 import numbers
+from typing import Any
 
 import astropy.units as u
 import numpy as np
@@ -60,3 +61,8 @@ def number(value, name: str, *, positive: bool = False, nonnegative: bool = Fals
     if nonnegative and value < 0:
         raise ValueError(f"{name} must be positive or zero, got {value}")
     return value
+
+
+def to_value(value: u.Quantity, unit: u.UnitBase) -> Any:
+    """Value of a quantity in ``unit`` (float or array); typed ``Any`` because the typing of astropy is incomplete."""
+    return value.to_value(unit)

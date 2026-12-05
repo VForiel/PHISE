@@ -124,13 +124,22 @@ class Target:
         return self.__str__()
 
     @property
-    def f(self) -> u.Quantity:
-        """Spectral flux density of the star (e.g. ``1e-12 * u.W / u.m**2 / u.nm``)."""
+    def f(self):
+        """Spectral flux density of the star: a quantity (flat spectrum, e.g. ``1e-12 * u.W / u.m**2 / u.nm``) or a
+        function of the wavelength (see :mod:`phise.spectra`)."""
         return self._f
 
     @f.setter
-    def f(self, f: u.Quantity):
-        self._f = quantity(f, u.W / u.m**2 / u.nm, "f", nonnegative=True)
+    def f(self, f):
+        if callable(f):
+            quantity(f(1 * u.um), u.W / u.m**2 / u.nm, "f(λ)", nonnegative=True)  # check the unit it returns
+            self._f = f
+        else:
+            self._f = quantity(f, u.W / u.m**2 / u.nm, "f", nonnegative=True)
+
+    def spectral_flux(self, λ: u.Quantity):
+        """Spectral flux density of the star at wavelength ``λ``."""
+        return self._f(λ) if callable(self._f) else self._f
 
     @property
     def δ(self) -> u.Quantity:

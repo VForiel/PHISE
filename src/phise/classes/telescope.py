@@ -13,7 +13,8 @@ class Telescope:
 
     Args:
         a (u.Quantity): Collecting area (e.g. ``50 * u.m**2``).
-        r (u.Quantity): Position on the ground, shape (2,): east and north components (e.g. ``[10, 20] * u.m``).
+        r (u.Quantity): Position on the ground: east and north components, shape (2,), or east, north and up
+            components, shape (3,) (e.g. ``[10, 20] * u.m``).
         name (str): Readable name.
     """
 
@@ -49,12 +50,15 @@ class Telescope:
 
     @property
     def r(self) -> u.Quantity:
-        """Position on the ground, east and north components."""
+        """Position on the ground: east, north (and up) components."""
         return self._r
 
     @r.setter
     def r(self, r: u.Quantity):
-        self._r = quantity(r, u.m, "r", shape=(2,))
+        r = quantity(r, u.m, "r")
+        if r.shape not in ((2,), (3,)):
+            raise ValueError(f"r must have shape (2,) or (3,) (east, north[, up]), got {r.shape}")
+        self._r = r
 
     @property
     def name(self) -> str:

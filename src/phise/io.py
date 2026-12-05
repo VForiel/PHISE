@@ -77,7 +77,7 @@ def context_to_dict(ctx) -> dict:
         "seed": ctx.seed if isinstance(ctx.seed, int) else None,
         "interferometer": {
             "name": itf.name,
-            "l": encode(itf.l),
+            "l": None if itf.l is None else encode(itf.l),
             "λ": encode(itf.λ),
             "Δλ": encode(itf.Δλ),
             "fov": encode(itf.fov),
@@ -114,7 +114,7 @@ def context_from_dict(data: dict):
     chip_class = getattr(archs, chip.pop("type"))
     interferometer = Interferometer(
         name=itf["name"],
-        l=decode(itf["l"]),
+        l=None if itf["l"] is None else decode(itf["l"]),
         λ=decode(itf["λ"]),
         Δλ=decode(itf["Δλ"]),
         fov=decode(itf["fov"]),

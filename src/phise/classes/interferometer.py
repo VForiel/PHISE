@@ -20,7 +20,7 @@ class Interferometer:
     or update photon flux when certain parameters change).
 
     Args:
-        l (u.Quantity): Array latitude (deg).
+        l (u.Quantity | None): Array latitude; ``None`` for a space array turning around the line of sight.
         λ (u.Quantity): Central wavelength (nm).
         Δλ (u.Quantity): Bandwidth (nm).
         fov (u.Quantity): Field of view (mas).
@@ -46,7 +46,7 @@ class Interferometer:
 
     def __init__(
         self,
-        l: u.Quantity,
+        l: u.Quantity | None,
         λ: u.Quantity,
         Δλ: u.Quantity,
         fov: u.Quantity,
@@ -90,13 +90,13 @@ class Interferometer:
         return self.__str__()
 
     @property
-    def l(self) -> u.Quantity:
-        """Latitude of the centre of the array."""
+    def l(self) -> u.Quantity | None:
+        """Latitude of the centre of the array; ``None`` for a space array, which turns around the line of sight."""
         return self._l
 
     @l.setter
-    def l(self, l: u.Quantity):
-        self._l = quantity(l, u.deg, "l")
+    def l(self, l: u.Quantity | None):
+        self._l = None if l is None else quantity(l, u.deg, "l")
 
     @property
     def λ(self) -> u.Quantity:

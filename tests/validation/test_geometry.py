@@ -57,3 +57,29 @@ def test_source_at_zenith_sees_the_ground_layout():
     l = -24.6275 * u.deg
     ctx = context(h=0 * u.hourangle, δ=l, l=l)
     np.testing.assert_allclose(ctx.p.to_value(u.m), VLTI_UT_EAST_NORTH, atol=1e-9)
+
+
+@pytest.mark.parametrize("h", [-2.0, 0.5, 3.0])
+@pytest.mark.parametrize("δ", [-64.71, 10.0])
+def test_three_dimensional_positions_match_astropy(h, δ):
+    """Stations at different altitudes: the up component projects on the sky plane too."""
+    from helpers import telescopes
+
+    h, δ, l = h * u.hourangle, δ * u.deg, -24.6275 * u.deg
+    ground = np.column_stack([VLTI_UT_EAST_NORTH, [0.0, 1.5, -2.0, 4.0]])
+    ctx = context(tels=telescopes(ground), h=h, δ=δ, l=l)
+    e_u, e_v = sky_axes(h, δ, l)
+    expected = np.column_stack([ground @ e_u, ground @ e_v])
+    np.testing.assert_allclose(ctx.p.to_value(u.m), expected, atol=1e-6 * 120)
+
+
+def test_space_arrays_rotate_rigidly_around_the_line_of_sight():
+    """A space array (no latitude) lies in the sky plane and turns by 360 degrees over 24 h of hour angle."""
+    from helpers import telescopes
+
+    layout = np.array([[0.0, 0.0], [100.0, 0.0], [0.0, 600.0], [100.0, 600.0]])
+    for h in (0.0, 3.0, 7.5):
+        ctx = context(tels=telescopes(layout), l=None, h=h * u.hourangle)
+        angle = np.radians(15 * h)
+        rotation = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+        np.testing.assert_allclose(ctx.p.to_value(u.m), layout @ rotation.T, atol=1e-9)

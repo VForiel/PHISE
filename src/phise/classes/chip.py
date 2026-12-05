@@ -18,8 +18,8 @@ class Chip:
     def __init__(self): ...
 
     def get_output_fields(
-        self, ψ: np.ndarray[complex], λ: u.Quantity, φ: u.Quantity | None = None, σ: u.Quantity | None = None
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+        self, ψ: np.ndarray, λ: u.Quantity, φ: u.Quantity | None = None, σ: u.Quantity | None = None
+    ) -> np.ndarray:
         """Propagate input fields through the kernel nuller.
 
         Signature: (ψ, λ, φ=None, σ=None) -> (raw output fields, processed output fields, output field gradients, null depth).

@@ -105,3 +105,17 @@ def test_results_do_not_depend_on_the_number_of_threads():
 def test_invalid_number_of_threads():
     with pytest.raises(ValueError, match="n_jobs"):
         contexts.get_VLTI().simulate(n_frames=10, n_jobs=0)
+
+
+def test_rotation_during_the_exposure():
+    """With k sub-exposures, the rates are the mean of the rates at the centres of k equal parts of the exposure."""
+    ctx = ideal(contexts.get_VLTI())
+    ctx.camera = phise.Camera(e=20 * u.min, ideal=True)
+    ctx.Δh = 1 * u.hourangle
+    pistons = np.zeros((1, 4)) * u.nm
+    one = ctx.simulate(pistons=pistons)["outputs"][0, 0]
+    np.testing.assert_allclose(ctx.simulate(pistons=pistons, subexposures=1)["outputs"][0, 0], one, rtol=1e-12)
+    e = (20 * u.min).to(u.hour).value * u.hourangle
+    centres = ctx.h + (np.arange(3) + 0.5) / 3 * e - e / 2
+    expected = np.mean([ctx.replace(h=h).simulate(pistons=pistons)["outputs"][0, 0] for h in centres], axis=0)
+    np.testing.assert_allclose(ctx.simulate(pistons=pistons, subexposures=3)["outputs"][0, 0], expected, rtol=1e-12)

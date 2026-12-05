@@ -54,6 +54,12 @@ Physics corrections:
 
 ### Added
 
+- Spectra (`phise.spectra`): black bodies and magnitudes (J, H, K, L'); `Target.f` and `Companion.c` accept
+  functions of the wavelength, used in the band integration of the polychromatic mode.
+- Generic chips (`phise.photonics`): layers of combiners, phase shifters, splitters, delays; presets `superkn`,
+  `n4x4_t8`, `n4x4_t8_ideal` (equal to the 0.1 classes), `bracewell`, `double_bracewell`, `mmi_kernel_nuller`;
+  measured matrices saved and loaded as JSON. Calibration of any chip by coordinate descent
+  (`calibration.coordinate_descent`); `Context.noiseless_rates`.
 - Batch engine (`phise.engine`): `Context.simulate(n_frames, hour_angles, pistons, n_jobs)` returns a `Result`;
   `observe`, `observation_serie`, transmission maps and H0/H1 generation use it (×8 to ×400 faster, see
   `docs/performance.md`); results do not depend on `n_jobs`. JAX path with gradients (`engine.jax_output_rates`,

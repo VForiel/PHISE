@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from astropy import units as u
 
 from ..aliases import ascii_aliases
@@ -33,19 +35,27 @@ class Companion:
 
     def __str__(self) -> str:
         res = f'Companion "{self.name}"\n'
-        res += f"  Contrast: {self.c:.2g}\n"
+        res += f"  Contrast: {self.contrast_at(1 * u.um) if callable(self.c) else self.c:.2g}\n"
         res += f"  Angular separation: {self.ρ:.2g}\n"
         res += f"  Position angle: {self.θ:.2g}"
         return res
 
     @property
-    def c(self) -> float:
-        """Contrast with respect to the star (dimensionless, >= 0)."""
+    def c(self):
+        """Contrast with respect to the star (dimensionless, >= 0), or a function of the wavelength returning it."""
         return self._c
 
     @c.setter
-    def c(self, c: float):
-        self._c = number(c, "c", nonnegative=True)
+    def c(self, c: float | Callable[[u.Quantity], float]):
+        if callable(c):
+            number(float(c(1 * u.um)), "c(λ)", nonnegative=True)  # check the value it returns
+            self._c = c
+        else:
+            self._c = number(c, "c", nonnegative=True)
+
+    def contrast_at(self, λ: u.Quantity) -> float:
+        """Contrast at wavelength ``λ``."""
+        return float(self._c(λ)) if callable(self._c) else self._c
 
     @property
     def ρ(self) -> u.Quantity:

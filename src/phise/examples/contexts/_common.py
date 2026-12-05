@@ -22,7 +22,7 @@ def kernel_nulling_context(
     *,
     name: str,
     telescopes: list,
-    latitude: u.Quantity,
+    latitude: u.Quantity | None,
     λ: u.Quantity,
     Δλ: u.Quantity,
     Γ: u.Quantity,

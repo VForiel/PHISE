@@ -12,7 +12,7 @@ from phise.examples import contexts
 
 def chain():
     ctx = contexts.get_VLTI()
-    rates, offsets = ctx._sources()
+    rates, offsets = ctx._sources(ctx.interferometer.λ, ctx.interferometer.Δλ)
     positions = ctx.p.to_value(u.m)
     matrix = engine.chip_matrix(ctx.chip, ctx.interferometer.λ)
     return rates, positions, offsets, matrix, ctx.interferometer.λ.to_value(u.m)
