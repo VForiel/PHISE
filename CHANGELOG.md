@@ -54,6 +54,13 @@ Physics corrections:
 
 ### Added
 
+- Detection (`phise.detection`): test statistics with one interface (including a Cauchy likelihood ratio), exact
+  ROC curves, AUC, power at a false-alarm rate, bootstrap intervals, contrast limit versus separation.
+- Machine learning with JAX (`phise.ml`): dense networks trained with Adam; learned calibration of the relative
+  input phases from probe responses; learned detector of companions from kernel series.
+- Piston processes in time (`phise.perturbations`: white, AR(1), power spectrum, user series), `ctx.piston`;
+  three-dimensional stations and space arrays (`l=None`); Earth rotation during exposures
+  (`simulate(subexposures=…)`); energy-conserving chromatic model of combiners (`chromatic="unitary"`).
 - Spectra (`phise.spectra`): black bodies and magnitudes (J, H, K, L'); `Target.f` and `Companion.c` accept
   functions of the wavelength, used in the band integration of the polychromatic mode.
 - Generic chips (`phise.photonics`): layers of combiners, phase shifters, splitters, delays; presets `superkn`,

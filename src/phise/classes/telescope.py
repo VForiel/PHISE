@@ -89,7 +89,7 @@ def get_VLTI_UTs() -> list[Telescope]:
             standard UT configuration.
     """
     r = np.array([[0, 0], [24.812, 50.837], [54.840, 86.518], [113.231, 64.334]]) * u.m
-    a = np.pi * (8.2 * u.m) ** 2 / 4  # 8.2 m primary mirror
+    a = np.pi * u.Quantity(8.2, u.m) ** 2 / 4  # 8.2 m primary mirror
     return [Telescope(a=a, r=pos, name=f"UT {i + 1}") for (i, pos) in enumerate(r)]
 
 
@@ -100,5 +100,5 @@ def get_LIFE_telescopes() -> list[Telescope]:
         list[Telescope]: Four `Telescope` objects.
     """
     r = np.array([[0, 0], [1, 0], [0, 6], [1, 6]]) * 100 * u.m
-    a = np.pi * (2 * u.m) ** 2 / 4  # 2 m collectors (Quanz et al. 2022)
+    a = np.pi * u.Quantity(2.0, u.m) ** 2 / 4  # 2 m collectors (Quanz et al. 2022)
     return [Telescope(a=a, r=pos, name=f"LIFE telescope {i + 1}") for (i, pos) in enumerate(r)]

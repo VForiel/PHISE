@@ -6,7 +6,7 @@ import numpy as np
 from ..classes.companion import Companion
 
 # ==============================================================================
-# Work in progress, to be rewritten on the batch engine
+# Work in progress, superseded by phise.detection.contrast_limit
 # ==============================================================================
 
 
@@ -21,7 +21,7 @@ def plot_detection_capability(
     stat_raw=np.median,
     stat_processed=np.median,
 ):
-    """Detection maps in contrast and separation for a given context (work in progress, no plot yet).
+    """Detection maps in contrast and separation (draft of version 0.1; use :func:`phise.detection.contrast_limit`).
 
     Args:
         ctx: PHISE context object containing the instrument and observation parameters.

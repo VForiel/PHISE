@@ -2,7 +2,22 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from . import aliases, classes, engine, examples, io, modules, perturbations, photonics, results, rng, spectra, units
+from . import (
+    aliases,
+    classes,
+    detection,
+    engine,
+    examples,
+    io,
+    ml,
+    modules,
+    perturbations,
+    photonics,
+    results,
+    rng,
+    spectra,
+    units,
+)
 
 # Names exposed by version 0.1 through star imports, kept for existing scripts.
 from .classes import (  # noqa: E402
@@ -49,11 +64,13 @@ __all__ = [
     "calibration",
     "classes",
     "coordinates",
+    "detection",
     "engine",
     "aliases",
     "examples",
     "io",
     "laugiergram",
+    "ml",
     "mmi",
     "modules",
     "perturbations",
